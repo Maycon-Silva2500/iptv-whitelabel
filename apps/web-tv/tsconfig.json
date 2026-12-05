@@ -1,0 +1,27 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@iptv/core": [
+        "../../packages/core/src/index.ts"
+      ],
+      "@iptv/player-engine": [
+        "../../packages/player-engine/src/index.ts"
+      ],
+      "@iptv/ui": [
+        "../../packages/ui/src/index.ts"
+      ],
+      "@iptv/config/*": [
+        "../../config/*"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "../../packages/core/src",
+    "../../packages/player-engine/src",
+    "../../packages/ui/src",
+    "../../config"
+  ]
+}

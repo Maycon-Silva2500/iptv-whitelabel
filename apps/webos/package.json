@@ -1,0 +1,9 @@
+{
+  "name": "@iptv/webos",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "prepare:dist": "node -e \"const fs=require('fs'),path=require('path');const src=path.resolve('../web-tv/dist');const dst=path.resolve('./dist');fs.rmSync(dst,{recursive:true,force:true});fs.cpSync(src,dst,{recursive:true});fs.copyFileSync('./appinfo.json',path.join(dst,'appinfo.json'));fs.copyFileSync('./webos-bootstrap.js',path.join(dst,'webos-bootstrap.js'));\"",
+    "package:ipk": "npm run prepare:dist && ares-package ./dist -o ./out"
+  }
+}

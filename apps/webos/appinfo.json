@@ -1,0 +1,18 @@
+{
+  "id": "br.com.suaempresa.iptv",
+  "version": "1.0.0",
+  "vendor": "Sua Empresa",
+  "type": "web",
+  "main": "index.html",
+  "title": "NOVA STREAM TV",
+  "icon": "icon80.png",
+  "largeIcon": "icon130.png",
+  "bgColor": "#090B10",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "handlesRelaunch": true,
+  "supportGIP": false,
+  "accessibility": {
+    "supportsAudioGuidance": true
+  }
+}

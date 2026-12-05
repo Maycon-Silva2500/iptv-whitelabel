@@ -1,0 +1,22 @@
+{
+  "name": "iptv-whitelabel-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=apps/web-tv run dev",
+    "build": "npm --workspace=apps/web-tv run build",
+    "typecheck": "tsc --noEmit -p apps/web-tv/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepare:tizen": "npm --workspace=apps/tizen run prepare:dist",
+    "prepare:webos": "npm --workspace=apps/webos run prepare:dist",
+    "prepare:android": "node -e \"const fs=require('fs'),path=require('path');const src=path.resolve('apps/web-tv/dist');const dst=path.resolve('apps/android-tv/app/src/main/assets/www');fs.rmSync(dst,{recursive:true,force:true});fs.cpSync(src,dst,{recursive:true});\""
+  },
+  "devDependencies": {
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,449 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  FavoriteItem,
+  SecureStorage,
+  UserLibraryStore,
+  WatchHistoryItem,
+  XtreamAuthResponse,
+  XtreamCodesClient,
+  XtreamCredentials,
+  XtreamEpisode,
+  XtreamLiveStream,
+  XtreamSeries,
+  XtreamVodInfo,
+  XtreamVodStream,
+} from '@iptv/core';
+import {
+  NavSectionId,
+  SplashScreen,
+  TvShell,
+  useDpadNavigation,
+} from '@iptv/ui';
+import { LoginPanel } from './components/LoginPanel';
+import { ActivePlaybackItem, VideoPlayerOverlay } from './components/VideoPlayerOverlay';
+import { HomeScreen } from './screens/HomeScreen';
+import { LiveTvScreen } from './screens/LiveTvScreen';
+import { MoviesScreen } from './screens/MoviesScreen';
+import { SeriesScreen } from './screens/SeriesScreen';
+import { EpgScreen } from './screens/EpgScreen';
+import { FavoritesScreen, HistoryScreen } from './screens/LibraryScreens';
+import { SettingsScreen } from './screens/SettingsScreen';
+
+const CREDENTIALS_KEY = 'xtream_credentials_v1';
+
+export const App: React.FC = () => {
+  const storage = useMemo(() => new SecureStorage(), []);
+  const library = useMemo(() => new UserLibraryStore(), []);
+
+  const [showSplash, setShowSplash] = useState(true);
+  const [activeSection, setActiveSection] = useState<NavSectionId>('home');
+  const [viewportInfo, setViewportInfo] = useState('');
+
+  const [client, setClient] = useState<XtreamCodesClient | null>(null);
+  const [authInfo, setAuthInfo] = useState<XtreamAuthResponse | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [restoringSession, setRestoringSession] = useState(true);
+
+  const [favorites, setFavorites] = useState<FavoriteItem[]>(() => library.getFavorites());
+  const [history, setHistory] = useState<WatchHistoryItem[]>(() => library.getHistory());
+  const [activePlayback, setActivePlayback] = useState<ActivePlaybackItem | null>(null);
+
+  const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.id)), [favorites]);
+
+  useEffect(() => {
+    const updateSize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const label = w >= 3840 ? '4K UHD' : w >= 1920 ? '1080p Full HD' : '720p HD';
+      setViewportInfo(`${w}x${h} (${label})`);
+    };
+    updateSize();
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, []);
+
+  const connectWithCredentials = useCallback(
+    async (creds: XtreamCredentials, persist = true) => {
+      setAuthLoading(true);
+      setAuthError(null);
+      try {
+        const nextClient = new XtreamCodesClient(creds);
+        const info = await nextClient.authenticate();
+        if (persist) {
+          await storage.setItem(CREDENTIALS_KEY, creds);
+        }
+        setClient(nextClient);
+        setAuthInfo(info);
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Não foi possível autenticar.');
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [storage]
+  );
+
+  // Restaura sessão criptografada ao iniciar
+  useEffect(() => {
+    let active = true;
+    storage
+      .getItem<XtreamCredentials>(CREDENTIALS_KEY)
+      .then((saved) => {
+        if (!active || !saved) return;
+        return connectWithCredentials(saved, false);
+      })
+      .finally(() => {
+        if (active) setRestoringSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [storage, connectWithCredentials]);
+
+  // Navegação global D-Pad quando o player fullscreen não está aberto
+  useDpadNavigation({
+    enabled: !showSplash && !activePlayback,
+    onBack: () => {
+      if (activeSection !== 'home') {
+        setActiveSection('home');
+      }
+    },
+  });
+
+  const handlePlayChannel = useCallback(
+    (channel: XtreamLiveStream) => {
+      if (!client) return;
+      const id = `live:${channel.stream_id}`;
+      setActivePlayback({
+        id,
+        contentType: 'live',
+        streamId: channel.stream_id,
+        isFavorite: favoriteIds.has(id),
+        source: {
+          url: client.buildLiveStreamUrl(channel.stream_id, 'm3u8'),
+          title: channel.name,
+          subtitle: `Canal #${channel.num}`,
+          isLive: true,
+          poster: channel.stream_icon || undefined,
+        },
+      });
+      setHistory(
+        library.saveWatchProgress({
+          id,
+          contentType: 'live',
+          streamId: channel.stream_id,
+          title: channel.name,
+          subtitle: 'TV ao Vivo',
+          poster: channel.stream_icon || undefined,
+          positionSec: 0,
+          durationSec: 0,
+        })
+      );
+    },
+    [client, favoriteIds, library]
+  );
+
+  const handlePlayMovie = useCallback(
+    (movie: XtreamVodStream, info?: XtreamVodInfo | null) => {
+      if (!client) return;
+      const id = `movie:${movie.stream_id}`;
+      const ext = info?.movie_data?.container_extension || movie.container_extension || 'mp4';
+      const resumeSec = library.getResumePosition(id);
+      setActivePlayback({
+        id,
+        contentType: 'movie',
+        streamId: movie.stream_id,
+        containerExtension: ext,
+        isFavorite: favoriteIds.has(id),
+        source: {
+          url: client.buildVodStreamUrl(movie.stream_id, ext),
+          title: movie.name,
+          subtitle: info?.info?.genre || 'Filme VOD',
+          isLive: false,
+          startPositionSec: resumeSec,
+          poster: movie.stream_icon || undefined,
+        },
+      });
+    },
+    [client, favoriteIds, library]
+  );
+
+  const handlePlayEpisode = useCallback(
+    (series: XtreamSeries, episode: XtreamEpisode) => {
+      if (!client) return;
+      const id = `series:${episode.id}`;
+      const ext = episode.container_extension || 'mp4';
+      const resumeSec = library.getResumePosition(id);
+      setActivePlayback({
+        id,
+        contentType: 'series',
+        streamId: episode.id,
+        containerExtension: ext,
+        seriesId: series.series_id,
+        seasonNumber: episode.season,
+        episodeNumber: episode.episode_num,
+        isFavorite: favoriteIds.has(`series:${series.series_id}`),
+        source: {
+          url: client.buildSeriesEpisodeUrl(episode.id, ext),
+          title: `${series.name} — T${episode.season}E${episode.episode_num}`,
+          subtitle: episode.title,
+          isLive: false,
+          startPositionSec: resumeSec,
+          poster: series.cover || undefined,
+        },
+      });
+    },
+    [client, favoriteIds, library]
+  );
+
+  const handleResumeHistoryItem = useCallback(
+    (item: WatchHistoryItem) => {
+      if (!client) return;
+      const url =
+        item.contentType === 'live'
+          ? client.buildLiveStreamUrl(item.streamId, 'm3u8')
+          : item.contentType === 'movie'
+            ? client.buildVodStreamUrl(item.streamId, item.containerExtension || 'mp4')
+            : client.buildSeriesEpisodeUrl(item.streamId, item.containerExtension || 'mp4');
+
+      setActivePlayback({
+        id: item.id,
+        contentType: item.contentType,
+        streamId: item.streamId,
+        containerExtension: item.containerExtension,
+        isFavorite: favoriteIds.has(item.id),
+        source: {
+          url,
+          title: item.title,
+          subtitle: item.subtitle,
+          isLive: item.contentType === 'live',
+          startPositionSec: library.getResumePosition(item.id),
+          poster: item.poster,
+        },
+      });
+    },
+    [client, favoriteIds, library]
+  );
+
+  const handlePlayFavorite = useCallback(
+    (fav: FavoriteItem) => {
+      if (!client) return;
+      if (fav.contentType === 'series') {
+        setActiveSection('series');
+        return;
+      }
+      const url =
+        fav.contentType === 'live'
+          ? client.buildLiveStreamUrl(fav.streamId, 'm3u8')
+          : client.buildVodStreamUrl(fav.streamId, fav.containerExtension || 'mp4');
+
+      setActivePlayback({
+        id: fav.id,
+        contentType: fav.contentType,
+        streamId: fav.streamId,
+        containerExtension: fav.containerExtension,
+        isFavorite: true,
+        source: {
+          url,
+          title: fav.title,
+          isLive: fav.contentType === 'live',
+          startPositionSec: library.getResumePosition(fav.id),
+          poster: fav.poster,
+        },
+      });
+    },
+    [client, library]
+  );
+
+  const handleProgressSave = useCallback(
+    (positionSec: number, durationSec: number) => {
+      if (!activePlayback) return;
+      setHistory(
+        library.saveWatchProgress({
+          id: activePlayback.id,
+          contentType: activePlayback.contentType,
+          streamId: activePlayback.streamId,
+          title: activePlayback.source.title,
+          subtitle: activePlayback.source.subtitle,
+          poster: activePlayback.source.poster,
+          containerExtension: activePlayback.containerExtension,
+          seriesId: activePlayback.seriesId,
+          seasonNumber: activePlayback.seasonNumber,
+          episodeNumber: activePlayback.episodeNumber,
+          positionSec,
+          durationSec,
+        })
+      );
+    },
+    [activePlayback, library]
+  );
+
+  const handleLogout = useCallback(() => {
+    storage.removeItem(CREDENTIALS_KEY);
+    client?.clearCache();
+    setClient(null);
+    setAuthInfo(null);
+    setActivePlayback(null);
+    setActiveSection('home');
+  }, [storage, client]);
+
+  if (showSplash) {
+    return <SplashScreen onFinish={() => setShowSplash(false)} />;
+  }
+
+  if (restoringSession) {
+    return (
+      <div
+        style={{
+          width: '100vw',
+          height: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--brand-text-secondary)',
+        }}
+      >
+        Verificando sessão segura...
+      </div>
+    );
+  }
+
+  if (!client || !authInfo) {
+    return (
+      <LoginPanel
+        isLoading={authLoading}
+        errorMessage={authError}
+        onSubmit={(creds) => connectWithCredentials(creds, true)}
+      />
+    );
+  }
+
+  const getResumePercent = (id: string): number => {
+    const found = history.find((h) => h.id === id);
+    if (!found || found.durationSec <= 0) return 0;
+    return Math.round((found.positionSec / found.durationSec) * 100);
+  };
+
+  return (
+    <>
+      <TvShell
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        connectionStatus="connected"
+      >
+        {activeSection === 'home' && (
+          <HomeScreen
+            authInfo={authInfo}
+            serverOrigin={client.getServerOrigin()}
+            history={history}
+            favorites={favorites}
+            onNavigate={setActiveSection}
+            onResumeItem={handleResumeHistoryItem}
+          />
+        )}
+
+        {activeSection === 'live' && (
+          <LiveTvScreen
+            client={client}
+            favoriteIds={favoriteIds}
+            onPlayChannel={handlePlayChannel}
+          />
+        )}
+
+        {activeSection === 'movies' && (
+          <MoviesScreen
+            client={client}
+            favoriteIds={favoriteIds}
+            getResumeProgress={getResumePercent}
+            onPlayMovie={handlePlayMovie}
+            onToggleFavorite={(m) =>
+              setFavorites(
+                library.toggleFavorite({
+                  id: `movie:${m.stream_id}`,
+                  contentType: 'movie',
+                  streamId: m.stream_id,
+                  title: m.name,
+                  poster: m.stream_icon || undefined,
+                  containerExtension: m.container_extension,
+                })
+              )
+            }
+          />
+        )}
+
+        {activeSection === 'series' && (
+          <SeriesScreen
+            client={client}
+            favoriteIds={favoriteIds}
+            onPlayEpisode={handlePlayEpisode}
+            onToggleFavorite={(s) =>
+              setFavorites(
+                library.toggleFavorite({
+                  id: `series:${s.series_id}`,
+                  contentType: 'series',
+                  streamId: s.series_id,
+                  title: s.name,
+                  poster: s.cover || undefined,
+                })
+              )
+            }
+          />
+        )}
+
+        {activeSection === 'epg' && (
+          <EpgScreen client={client} onPlayChannel={handlePlayChannel} />
+        )}
+
+        {activeSection === 'favorites' && (
+          <FavoritesScreen favorites={favorites} onPlayFavorite={handlePlayFavorite} />
+        )}
+
+        {activeSection === 'history' && (
+          <HistoryScreen
+            history={history}
+            onResumeItem={handleResumeHistoryItem}
+            onClearHistory={() => {
+              library.clearHistory();
+              setHistory([]);
+            }}
+          />
+        )}
+
+        {activeSection === 'settings' && (
+          <SettingsScreen
+            serverOrigin={client.getServerOrigin()}
+            viewportInfo={viewportInfo}
+            onReplaySplash={() => setShowSplash(true)}
+            onClearCache={() => client.clearCache()}
+            onLogout={handleLogout}
+          />
+        )}
+      </TvShell>
+
+      {activePlayback && (
+        <VideoPlayerOverlay
+          item={activePlayback}
+          onClose={() => setActivePlayback(null)}
+          onProgressSave={handleProgressSave}
+          onToggleFavorite={() => {
+            const updated = library.toggleFavorite({
+              id: activePlayback.id,
+              contentType: activePlayback.contentType,
+              streamId: activePlayback.streamId,
+              title: activePlayback.source.title,
+              poster: activePlayback.source.poster,
+              containerExtension: activePlayback.containerExtension,
+            });
+            setFavorites(updated);
+            setActivePlayback((prev) =>
+              prev ? { ...prev, isFavorite: updated.some((f) => f.id === prev.id) } : null
+            );
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+export default App;
