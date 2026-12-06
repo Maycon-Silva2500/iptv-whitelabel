@@ -71,8 +71,12 @@ export const DEFAULT_BRAND_CONFIG: BrandConfig = {
     baseScaleFactor: 1.0,
   },
   dns: {
-    remoteConfigUrl: './dns.json',
-    servers: [],
+    remoteConfigUrl: 'https://maycon-silva2500.github.io/iptv-whitelabel/dns.json',
+    servers: [
+      { name: 'Servidor 1', url: 'http://posmuxc.top' },
+      { name: 'Servidor 2', url: 'http://hipopotas.online' },
+      { name: 'Servidor 3', url: 'http://drastcdn.online:80' },
+    ],
     allowManualServer: true,
   },
 };

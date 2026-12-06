@@ -1,3 +1,7 @@
 {
-  "servers": []
+  "servers": [
+    { "name": "Servidor 1", "url": "http://posmuxc.top" },
+    { "name": "Servidor 2", "url": "http://hipopotas.online" },
+    { "name": "Servidor 3", "url": "http://drastcdn.online:80" }
+  ]
 }
