@@ -1,11 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#00E5FF" />
-      <stop offset="100%" stop-color="#7C4DFF" />
+    <linearGradient id="vGold" x1="64" y1="48" x2="448" y2="464" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7DFA6" />
+      <stop offset="55%" stop-color="#E5B869" />
+      <stop offset="100%" stop-color="#7C5CFF" />
+    </linearGradient>
+    <linearGradient id="vFacet" x1="160" y1="128" x2="384" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF2CC" />
+      <stop offset="100%" stop-color="#E5B869" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#090B10" />
-  <rect x="36" y="36" width="440" height="440" rx="90" fill="none" stroke="url(#g)" stroke-width="18" />
-  <polygon points="200,156 368,256 200,356" fill="url(#g)" />
+  <rect x="32" y="32" width="448" height="448" rx="128" fill="#0B0D14" stroke="url(#vGold)" stroke-width="18" />
+  <polygon points="256,88 416,256 256,424 96,256" fill="url(#vGold)" fill-opacity="0.14" stroke="url(#vGold)" stroke-width="13" />
+  <path d="M208 172L352 256L208 340V172Z" fill="url(#vFacet)" />
+  <path d="M208 172L280 256L208 340" fill="#07080C" fill-opacity="0.24" />
 </svg>

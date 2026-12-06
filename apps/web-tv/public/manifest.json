@@ -1,7 +1,7 @@
 {
-  "name": "NOVA STREAM TV",
-  "short_name": "NovaStream",
-  "description": "Aplicativo IPTV Multiplataforma White-Label para Celular e Smart TV",
+  "name": "VORTEX STREAM",
+  "short_name": "VortexStream",
+  "description": "Ao Vivo, Filmes e Séries em Alta Performance",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",

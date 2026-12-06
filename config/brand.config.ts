@@ -44,8 +44,8 @@ export interface BrandConfig {
 
 export const DEFAULT_BRAND_CONFIG: BrandConfig = {
   appId: 'br.com.suaempresa.iptv',
-  appName: 'NOVA STREAM TV',
-  tagline: 'Entretenimento em Ultra Definição',
+  appName: 'VORTEX STREAM',
+  tagline: 'Ao Vivo, Filmes e Séries em Alta Performance',
   version: '1.0.0',
   splashDurationMs: 2200,
   logo: {

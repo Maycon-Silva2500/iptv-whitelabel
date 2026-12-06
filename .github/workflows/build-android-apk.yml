@@ -49,11 +49,11 @@ jobs:
 
       - name: Rename APK for download
         run: |
-          cp apps/android-tv/app/build/outputs/apk/debug/app-debug.apk NovaStreamTV-Android-Mobile-TV.apk
+          cp apps/android-tv/app/build/outputs/apk/debug/app-debug.apk VortexStream-Android-Mobile-TV.apk
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NovaStreamTV-Android-APK
-          path: NovaStreamTV-Android-Mobile-TV.apk
+          name: VortexStream-Android-APK
+          path: VortexStream-Android-Mobile-TV.apk
           retention-days: 30

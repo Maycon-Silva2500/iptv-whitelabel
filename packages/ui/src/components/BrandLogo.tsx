@@ -33,15 +33,29 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', hideWordmark 
         aria-hidden="true"
       >
         <defs>
-          <linearGradient id="brandGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={brand.palette.primary} />
+          <linearGradient id="brandGrad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={brand.palette.primaryHover} />
+            <stop offset="55%" stopColor={brand.palette.primary} />
             <stop offset="100%" stopColor={brand.palette.accent} />
           </linearGradient>
+          <linearGradient id="brandFacet" x1="20" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFF2CC" />
+            <stop offset="100%" stopColor={brand.palette.primary} />
+          </linearGradient>
         </defs>
-        <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#brandGrad)" fillOpacity="0.16" />
-        <rect x="4" y="4" width="56" height="56" rx="16" stroke="url(#brandGrad)" strokeWidth="3" />
+        <rect x="4" y="4" width="56" height="56" rx="16" fill="#0B0D14" stroke="url(#brandGrad)" strokeWidth="2.4" />
         {brand.logo.symbolVariant === 'prism' && (
-          <path d="M25 20L46 32L25 44V20Z" fill="url(#brandGrad)" />
+          <>
+            <polygon
+              points="32,11 52,32 32,53 12,32"
+              fill="url(#brandGrad)"
+              fillOpacity="0.14"
+              stroke="url(#brandGrad)"
+              strokeWidth="1.6"
+            />
+            <path d="M26 21.5L44 32L26 42.5V21.5Z" fill="url(#brandFacet)" />
+            <path d="M26 21.5L35 32L26 42.5" fill="#07080C" fillOpacity="0.24" />
+          </>
         )}
         {brand.logo.symbolVariant === 'wave' && (
           <path
