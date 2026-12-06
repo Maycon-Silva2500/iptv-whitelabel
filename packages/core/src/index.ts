@@ -4,3 +4,4 @@ export * from './cache';
 export * from './secureStorage';
 export * from './xtreamClient';
 export * from './userLibrary';
+export * from './multiDns';

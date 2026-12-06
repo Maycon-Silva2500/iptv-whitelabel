@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  authenticateAcrossServers,
   FavoriteItem,
   SecureStorage,
   UserLibraryStore,
@@ -19,7 +20,7 @@ import {
   TvShell,
   useDpadNavigation,
 } from '@iptv/ui';
-import { LoginPanel } from './components/LoginPanel';
+import { LoginPanel, LoginSubmitPayload } from './components/LoginPanel';
 import { ActivePlaybackItem, VideoPlayerOverlay } from './components/VideoPlayerOverlay';
 import { HomeScreen } from './screens/HomeScreen';
 import { LiveTvScreen } from './screens/LiveTvScreen';
@@ -84,6 +85,34 @@ export const App: React.FC = () => {
       }
     },
     [storage]
+  );
+
+  const handleLoginSubmit = useCallback(
+    async (payload: LoginSubmitPayload) => {
+      if (payload.mode === 'manual') {
+        await connectWithCredentials(payload.credentials, true);
+        return;
+      }
+
+      setAuthLoading(true);
+      setAuthError(null);
+      try {
+        const result = await authenticateAcrossServers(
+          payload.servers,
+          payload.username,
+          payload.password,
+          { profileName: payload.profileName }
+        );
+        await storage.setItem(CREDENTIALS_KEY, result.credentials);
+        setClient(result.client);
+        setAuthInfo(result.authInfo);
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Não foi possível autenticar.');
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [connectWithCredentials, storage]
   );
 
   // Restaura sessão criptografada ao iniciar
@@ -319,7 +348,7 @@ export const App: React.FC = () => {
       <LoginPanel
         isLoading={authLoading}
         errorMessage={authError}
-        onSubmit={(creds) => connectWithCredentials(creds, true)}
+        onSubmit={handleLoginSubmit}
       />
     );
   }

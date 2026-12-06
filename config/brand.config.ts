@@ -13,6 +13,17 @@ export interface BrandPalette {
   success: string;
 }
 
+export interface DnsServerEntry {
+  name: string;
+  url: string;
+}
+
+export interface BrandDnsConfig {
+  remoteConfigUrl?: string;
+  servers: DnsServerEntry[];
+  allowManualServer?: boolean;
+}
+
 export interface BrandConfig {
   appId: string;
   appName: string;
@@ -28,6 +39,7 @@ export interface BrandConfig {
     fontFamilySans: string;
     baseScaleFactor: number;
   };
+  dns?: BrandDnsConfig;
 }
 
 export const DEFAULT_BRAND_CONFIG: BrandConfig = {
@@ -57,5 +69,10 @@ export const DEFAULT_BRAND_CONFIG: BrandConfig = {
   typography: {
     fontFamilySans: "'Plus Jakarta Sans', 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
     baseScaleFactor: 1.0,
+  },
+  dns: {
+    remoteConfigUrl: './dns.json',
+    servers: [],
+    allowManualServer: true,
   },
 };
