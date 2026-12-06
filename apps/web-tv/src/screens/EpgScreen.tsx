@@ -12,10 +12,12 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
   const [epgEntries, setEpgEntries] = useState<DecodedEpgEntry[]>([]);
   const [loadingChannels, setLoadingChannels] = useState(true);
   const [loadingEpg, setLoadingEpg] = useState(false);
+  const [channelsError, setChannelsError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoadingChannels(true);
+    setChannelsError(null);
     client
       .getLiveStreams()
       .then((list) => {
@@ -25,6 +27,11 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
         if (safe.length > 0) {
           setSelectedChannel(safe[0]);
         }
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setChannels([]);
+        setChannelsError(err instanceof Error ? err.message : 'Erro ao carregar canais para o guia EPG.');
       })
       .finally(() => {
         if (active) setLoadingChannels(false);
@@ -41,7 +48,7 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
     client
       .getShortEpg(selectedChannel.stream_id, 12)
       .then((entries) => {
-        if (active) setEpgEntries(entries);
+        if (active) setEpgEntries(Array.isArray(entries) ? entries : []);
       })
       .catch(() => {
         if (active) setEpgEntries([]);
@@ -67,6 +74,8 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
 
       {loadingChannels ? (
         <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando lista de canais...</div>
+      ) : channelsError ? (
+        <div style={{ color: '#FCA5A5', fontSize: 'var(--text-sm)' }}>{channelsError}</div>
       ) : (
         <div className="epg-split-grid">
           {/* Lista de canais */}
@@ -97,8 +106,10 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
                     flexShrink: 0,
                   }}
                 >
-                  <span style={{ opacity: 0.7, marginRight: '0.4rem' }}>{ch.num}.</span>
-                  {ch.name}
+                  <span style={{ opacity: 0.7, marginRight: '0.4rem' }}>
+                    {ch.num != null ? `${ch.num}.` : '•'}
+                  </span>
+                  {ch.name || 'Canal sem nome'}
                 </button>
               );
             })}

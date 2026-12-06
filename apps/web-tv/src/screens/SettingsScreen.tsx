@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { XtreamAuthResponse } from '@iptv/core';
 import { detectRuntimePlatform } from '@iptv/player-engine';
 import { useBrandTheme } from '@iptv/ui';
@@ -53,10 +53,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 }) => {
   const { brand, updateBrand, updatePalette, resetBrand } = useBrandTheme();
   const [cacheCleared, setCacheCleared] = useState(false);
+  const cacheTimerRef = useRef<number | null>(null);
   const platform = detectRuntimePlatform();
 
-  const expTimestamp = authInfo.user_info.exp_date
-    ? Number(authInfo.user_info.exp_date) * 1000
+  useEffect(() => {
+    return () => {
+      if (cacheTimerRef.current !== null) {
+        window.clearTimeout(cacheTimerRef.current);
+      }
+    };
+  }, []);
+
+  const userInfo = authInfo?.user_info;
+  const expTimestamp = userInfo?.exp_date
+    ? Number(userInfo.exp_date) * 1000
     : null;
   const expLabel =
     expTimestamp && Number.isFinite(expTimestamp)
@@ -66,7 +76,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const handleClearCache = () => {
     onClearCache();
     setCacheCleared(true);
-    window.setTimeout(() => setCacheCleared(false), 2500);
+    if (cacheTimerRef.current !== null) {
+      window.clearTimeout(cacheTimerRef.current);
+    }
+    cacheTimerRef.current = window.setTimeout(() => setCacheCleared(false), 2500);
   };
 
   return (
@@ -196,7 +209,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <div style={infoTileStyle}>
             <span style={infoLabelStyle}>Status</span>
             <strong style={{ ...infoValueStyle, color: 'var(--brand-success)' }}>
-              {authInfo.user_info.status}
+              {userInfo?.status || 'Ativo'}
             </strong>
           </div>
           <div style={infoTileStyle}>
@@ -206,7 +219,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <div style={infoTileStyle}>
             <span style={infoLabelStyle}>Conexões</span>
             <strong style={infoValueStyle}>
-              {authInfo.user_info.active_cons} / {authInfo.user_info.max_connections}
+              {userInfo?.active_cons ?? '0'} / {userInfo?.max_connections ?? '1'}
             </strong>
           </div>
         </div>

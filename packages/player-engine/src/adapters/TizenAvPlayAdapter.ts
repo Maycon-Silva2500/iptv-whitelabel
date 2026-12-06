@@ -5,6 +5,7 @@ import {
   PlayerListener,
   PlayerMediaSource,
   PlayerSnapshot,
+  VideoAspectMode,
 } from '../types';
 
 interface TizenAvPlayApi {
@@ -28,6 +29,7 @@ interface TizenAvPlayApi {
   getDuration: () => number;
   getTotalTrackInfo?: () => Array<{ type: string; index: number; extra_info?: string }>;
   setSelectTrack?: (type: 'AUDIO' | 'TEXT', index: number) => void;
+  setSpeed?: (speed: number) => void;
 }
 
 function getAvPlay(): TizenAvPlayApi | null {
@@ -155,7 +157,13 @@ export class TizenAvPlayAdapter implements PlayerAdapter {
 
   seek(seconds: number): void {
     if (this.snapshot.isLive) return;
-    getAvPlay()?.seekTo(Math.max(0, Math.round(seconds * 1000)));
+    const safeTarget = Number.isFinite(seconds) ? seconds : 0;
+    const clamped =
+      this.snapshot.duration > 0
+        ? Math.max(0, Math.min(safeTarget, this.snapshot.duration))
+        : Math.max(0, safeTarget);
+    getAvPlay()?.seekTo(Math.round(clamped * 1000));
+    this.emit({ currentTime: clamped });
   }
 
   seekRelative(deltaSeconds: number): void {
@@ -182,6 +190,31 @@ export class TizenAvPlayAdapter implements PlayerAdapter {
 
   setQualityLevel(_levelId: number): void {
     // AVPlay gerencia ABR automaticamente
+  }
+
+  setPlaybackRate(rate: number): void {
+    const clamped = Math.max(0.5, Math.min(2, Number.isFinite(rate) ? rate : 1));
+    try {
+      getAvPlay()?.setSpeed?.(clamped);
+    } catch {
+      // ignora se o estado atual não suportar mudança de velocidade
+    }
+    this.emit({ playbackRate: clamped });
+  }
+
+  setAspectMode(mode: VideoAspectMode): void {
+    const method =
+      mode === 'fill'
+        ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN'
+        : mode === 'cover'
+          ? 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO'
+          : 'PLAYER_DISPLAY_MODE_LETTER_BOX';
+    try {
+      getAvPlay()?.setDisplayMethod?.(method);
+    } catch {
+      // ignora se não suportado
+    }
+    this.emit({ aspectMode: mode });
   }
 
   stop(): void {

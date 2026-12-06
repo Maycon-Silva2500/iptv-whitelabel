@@ -89,8 +89,8 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({
         {favorites.map((fav) => (
           <ContentCard
             key={fav.id}
-            title={fav.title}
-            subtitle={fav.contentType.toUpperCase()}
+            title={fav.title || 'Sem título'}
+            subtitle={(fav.contentType || 'vod').toUpperCase()}
             imageUrl={fav.poster}
             isFavorite
             aspect={fav.contentType === 'live' ? 'landscape' : 'poster'}
@@ -165,8 +165,8 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
           return (
             <ContentCard
               key={item.id}
-              title={item.title}
-              subtitle={item.subtitle || item.contentType.toUpperCase()}
+              title={item.title || 'Sem título'}
+              subtitle={item.subtitle || (item.contentType || 'vod').toUpperCase()}
               imageUrl={item.poster}
               aspect="landscape"
               progressPercent={pct}

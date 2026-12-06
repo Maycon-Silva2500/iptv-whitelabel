@@ -7,6 +7,7 @@ import {
   PlayerMediaSource,
   PlayerSnapshot,
   RuntimePlatform,
+  VideoAspectMode,
 } from '../types';
 
 export class WebHlsAdapter implements PlayerAdapter {
@@ -73,6 +74,30 @@ export class WebHlsAdapter implements PlayerAdapter {
       this.emit({ status: 'ended' });
     });
 
+    add('loadedmetadata', () => {
+      if (!this.videoEl) return;
+      const duration = Number.isFinite(this.videoEl.duration) ? this.videoEl.duration : 0;
+      if (duration > 0) {
+        this.emit({ duration });
+      }
+      if (!this.hls) {
+        this.syncNativeTextTracks();
+      }
+    });
+
+    add('durationchange', () => {
+      if (!this.videoEl) return;
+      const duration = Number.isFinite(this.videoEl.duration) ? this.videoEl.duration : 0;
+      if (duration > 0) {
+        this.emit({ duration });
+      }
+    });
+
+    add('ratechange', () => {
+      if (!this.videoEl) return;
+      this.emit({ playbackRate: this.videoEl.playbackRate || 1 });
+    });
+
     add('timeupdate', () => {
       if (!this.videoEl) return;
       const duration = Number.isFinite(this.videoEl.duration) ? this.videoEl.duration : 0;
@@ -125,6 +150,24 @@ export class WebHlsAdapter implements PlayerAdapter {
     }
   }
 
+  private syncNativeTextTracks(): void {
+    if (!this.videoEl || !this.videoEl.textTracks) return;
+    const tracks = Array.from(this.videoEl.textTracks);
+    if (tracks.length === 0) return;
+
+    const activeIdx = tracks.findIndex((t) => t.mode === 'showing');
+    const subtitleTracks = [
+      { id: -1, label: 'Desativada', active: activeIdx === -1 },
+      ...tracks.map((t, index) => ({
+        id: index,
+        label: t.label || t.language || `Legenda ${index + 1}`,
+        language: t.language || undefined,
+        active: index === activeIdx,
+      })),
+    ];
+    this.emit({ subtitleTracks });
+  }
+
   private syncHlsTracks(): void {
     if (!this.hls) return;
     const hls = this.hls;
@@ -168,12 +211,14 @@ export class WebHlsAdapter implements PlayerAdapter {
     this.destroyHls();
     this.retryCount = 0;
 
+    this.videoEl.playbackRate = 1;
     this.emit({
       status: 'loading',
       isLive: source.isLive,
       currentTime: source.startPositionSec ?? 0,
       duration: 0,
       bufferedPercent: 0,
+      playbackRate: 1,
       audioTracks: [],
       subtitleTracks: [],
       qualityLevels: [],
@@ -274,9 +319,18 @@ export class WebHlsAdapter implements PlayerAdapter {
 
   seek(seconds: number): void {
     if (!this.videoEl || this.snapshot.isLive) return;
-    const clamped = Math.max(0, Math.min(seconds, this.snapshot.duration || seconds));
+    const videoDur =
+      Number.isFinite(this.videoEl.duration) && this.videoEl.duration > 0
+        ? this.videoEl.duration
+        : this.snapshot.duration;
+    const safeTarget = Number.isFinite(seconds) ? seconds : 0;
+    const clamped =
+      videoDur > 0 ? Math.max(0, Math.min(safeTarget, videoDur)) : Math.max(0, safeTarget);
     this.videoEl.currentTime = clamped;
-    this.emit({ currentTime: clamped });
+    this.emit({
+      currentTime: clamped,
+      ...(videoDur > 0 ? { duration: videoDur } : {}),
+    });
   }
 
   seekRelative(deltaSeconds: number): void {
@@ -307,6 +361,14 @@ export class WebHlsAdapter implements PlayerAdapter {
     if (this.hls) {
       this.hls.subtitleTrack = trackId;
       this.syncHlsTracks();
+      return;
+    }
+    if (this.videoEl && this.videoEl.textTracks) {
+      const tracks = Array.from(this.videoEl.textTracks);
+      tracks.forEach((track, index) => {
+        track.mode = index === trackId ? 'showing' : 'disabled';
+      });
+      this.syncNativeTextTracks();
     }
   }
 
@@ -315,6 +377,18 @@ export class WebHlsAdapter implements PlayerAdapter {
       this.hls.currentLevel = levelId;
       this.syncHlsTracks();
     }
+  }
+
+  setPlaybackRate(rate: number): void {
+    const clamped = Math.max(0.5, Math.min(2, Number.isFinite(rate) ? rate : 1));
+    if (this.videoEl) {
+      this.videoEl.playbackRate = clamped;
+    }
+    this.emit({ playbackRate: clamped });
+  }
+
+  setAspectMode(mode: VideoAspectMode): void {
+    this.emit({ aspectMode: mode });
   }
 
   stop(): void {

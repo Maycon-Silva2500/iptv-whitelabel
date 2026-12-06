@@ -6,6 +6,7 @@ import {
   PlayerAdapter,
   PlayerMediaSource,
   PlayerSnapshot,
+  VideoAspectMode,
 } from '@iptv/player-engine';
 import { TvRemoteAction, useDpadNavigation } from '@iptv/ui';
 
@@ -30,6 +31,13 @@ interface VideoPlayerOverlayProps {
   onToggleFavorite: () => void;
   onProgressSave: (positionSec: number, durationSec: number) => void;
 }
+
+const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+const ASPECT_MODES: { mode: VideoAspectMode; label: string }[] = [
+  { mode: 'contain', label: 'Ajustar' },
+  { mode: 'cover', label: 'Preencher' },
+  { mode: 'fill', label: 'Esticar' },
+];
 
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return '00:00';
@@ -57,43 +65,48 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
   const adapterRef = useRef<PlayerAdapter | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const fetchedEpgIdsRef = useRef<Set<number>>(new Set());
+  const isScrubbingRef = useRef(false);
 
   const [snapshot, setSnapshot] = useState<PlayerSnapshot | null>(null);
   const [osdVisible, setOsdVisible] = useState(true);
   const [showTracksPanel, setShowTracksPanel] = useState(false);
   const [showChannelDrawer, setShowChannelDrawer] = useState(false);
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [nowPlayingByStream, setNowPlayingByStream] = useState<Record<number, DecodedEpgEntry | null>>({});
 
   const canShowQuickChannels =
     item.contentType === 'live' && quickChannels.length > 0 && Boolean(onSelectChannel);
 
-  const hideOsd = useCallback(() => {
+  const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
     }
+  }, []);
+
+  const hideOsd = useCallback(() => {
+    clearHideTimer();
     setShowTracksPanel(false);
     setShowChannelDrawer(false);
     setOsdVisible(false);
-  }, []);
+  }, [clearHideTimer]);
 
   const revealOsd = useCallback(() => {
     setOsdVisible(true);
-    if (hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current);
-    }
+    clearHideTimer();
+    if (isScrubbingRef.current) return;
     hideTimerRef.current = window.setTimeout(() => {
       setOsdVisible(false);
     }, 5500);
-  }, []);
+  }, [clearHideTimer]);
 
-  // Mantém o OSD visível enquanto o drawer de canais estiver aberto
+  // Mantém o OSD visível enquanto o drawer de canais, painel de engrenagem ou scrub estiverem ativos
   useEffect(() => {
-    if (showChannelDrawer && hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
+    if (showChannelDrawer || showTracksPanel || scrubTime !== null) {
+      clearHideTimer();
+      setOsdVisible(true);
     }
-  }, [showChannelDrawer]);
+  }, [showChannelDrawer, showTracksPanel, scrubTime, clearHideTimer]);
 
   // Carrega lazily getShortEpg(stream_id, 1) para o canal ativo e os primeiros canais do drawer
   useEffect(() => {
@@ -145,7 +158,7 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
     (e: React.MouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('button, input, [data-player-control="true"]')) {
-        if (!showChannelDrawer) {
+        if (!showChannelDrawer && !showTracksPanel && !isScrubbingRef.current) {
           revealOsd();
         }
         return;
@@ -169,18 +182,16 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
     [hideOsd, osdVisible, revealOsd, showChannelDrawer, showTracksPanel]
   );
 
-  const handleProgressBarClick = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      e.stopPropagation();
+  const commitScrub = useCallback(
+    (finalSec: number) => {
+      isScrubbingRef.current = false;
+      setScrubTime(null);
+      if (adapterRef.current && Number.isFinite(finalSec)) {
+        adapterRef.current.seek(Math.max(0, finalSec));
+      }
       revealOsd();
-      const dur = snapshot?.duration ?? 0;
-      if (!adapterRef.current || dur <= 0) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-      adapterRef.current.seek(ratio * dur);
     },
-    [revealOsd, snapshot?.duration]
+    [revealOsd]
   );
 
   useEffect(() => {
@@ -192,6 +203,8 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
       setSnapshot(next);
     });
 
+    setScrubTime(null);
+    isScrubbingRef.current = false;
     void adapter.load(item.source);
     revealOsd();
 
@@ -203,11 +216,9 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
       unsubscribe();
       adapter.destroy();
       adapterRef.current = null;
-      if (hideTimerRef.current !== null) {
-        window.clearTimeout(hideTimerRef.current);
-      }
+      clearHideTimer();
     };
-  }, [item.source, onProgressSave, revealOsd]);
+  }, [item.source, onProgressSave, revealOsd, clearHideTimer]);
 
   // Salva progresso periodicamente a cada 15s para VOD e Séries
   useEffect(() => {
@@ -274,6 +285,7 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
       }
       if (showTracksPanel) {
         setShowTracksPanel(false);
+        revealOsd();
         return;
       }
       onClose();
@@ -281,10 +293,15 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
     onMediaAction: handleMediaAction,
   });
 
+  const durationSec = snapshot?.duration ?? 0;
+  const maxScrubSec = Math.max(1, Math.floor(durationSec));
+  const displayTimeSec = scrubTime !== null ? scrubTime : (snapshot?.currentTime ?? 0);
+  const clampedDisplayTime = Math.min(maxScrubSec, Math.max(0, Math.floor(displayTimeSec)));
   const progressPercent =
-    snapshot && snapshot.duration > 0
-      ? Math.min(100, (snapshot.currentTime / snapshot.duration) * 100)
-      : 0;
+    durationSec > 0 ? Math.min(100, Math.max(0, (displayTimeSec / durationSec) * 100)) : 0;
+
+  const currentPlaybackRate = snapshot?.playbackRate ?? 1;
+  const currentAspectMode: VideoAspectMode = snapshot?.aspectMode ?? 'contain';
 
   const runtimePlatform = snapshot?.platform ?? detectRuntimePlatform();
   const isNativeSurface =
@@ -305,7 +322,7 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
     <div
       ref={overlayRef}
       onPointerMove={(e) => {
-        if (e.pointerType === 'mouse' && !showChannelDrawer) {
+        if (e.pointerType === 'mouse' && !showChannelDrawer && !showTracksPanel && !isScrubbingRef.current) {
           revealOsd();
         }
       }}
@@ -329,7 +346,7 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
           style={{
             width: '100%',
             height: '100%',
-            objectFit: 'contain',
+            objectFit: currentAspectMode,
             backgroundColor: '#000',
           }}
         />
@@ -406,8 +423,8 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
         style={{
           position: 'absolute',
           inset: 0,
-          pointerEvents: osdVisible || showChannelDrawer ? 'auto' : 'none',
-          opacity: osdVisible || showChannelDrawer ? 1 : 0,
+          pointerEvents: osdVisible || showChannelDrawer || showTracksPanel ? 'auto' : 'none',
+          opacity: osdVisible || showChannelDrawer || showTracksPanel ? 1 : 0,
           transition: 'opacity 240ms ease',
           display: 'flex',
           flexDirection: 'column',
@@ -516,31 +533,99 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
           </div>
         </div>
 
-        {/* Painel de Faixas (Áudio / Legendas / Qualidade) */}
-        {showTracksPanel && snapshot && (
+        {/* Painel Completo de Configurações / Faixas (Velocidade, Proporção, Qualidade, Áudio, Legendas) */}
+        {showTracksPanel && (
           <div
             data-player-control="true"
+            role="dialog"
+            aria-label="Configurações do player"
             style={{
               alignSelf: 'flex-end',
-              width: 'min(100%, 480px)',
-              maxHeight: '45dvh',
+              width: 'min(100%, 500px)',
+              maxHeight: '55dvh',
               overflowY: 'auto',
               WebkitOverflowScrolling: 'touch',
-              padding: '1.1rem',
+              padding: '1.15rem',
               borderRadius: 'var(--card-radius)',
-              backgroundColor: 'var(--glass-bg-strong, rgba(17, 19, 26, 0.92))',
-              backdropFilter: 'blur(var(--glass-blur, 20px))',
-              border: '1px solid var(--glass-border, var(--brand-border))',
+              backgroundColor: 'var(--glass-bg-strong, rgba(17, 19, 26, 0.94))',
+              backdropFilter: 'blur(var(--glass-blur, 22px))',
+              border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.12))',
+              boxShadow: '0 20px 48px rgba(0, 0, 0, 0.7)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.85rem',
+              gap: '1rem',
             }}
           >
-            {snapshot.qualityLevels.length > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <span style={{ fontSize: 'var(--text-base)', fontWeight: 800, letterSpacing: '-0.02em' }}>
+                ⚙ Ajustes de Reprodução
+              </span>
+              <button
+                type="button"
+                aria-label="Fechar ajustes do player"
+                className="tv-focusable"
+                onClick={() => {
+                  setShowTracksPanel(false);
+                  revealOsd();
+                }}
+                style={{
+                  ...secondaryBtnStyle,
+                  minWidth: '44px',
+                  padding: '0.5rem 0.85rem',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Velocidade (apenas VOD/Séries) */}
+            {!item.source.isLive && (
               <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)', marginBottom: '0.4rem' }}>
-                  Qualidade
+                <div style={panelSectionLabelStyle}>Velocidade</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                  {PLAYBACK_RATES.map((rate) => {
+                    const active = Math.abs(currentPlaybackRate - rate) < 0.01;
+                    return (
+                      <button
+                        key={rate}
+                        type="button"
+                        className="tv-focusable"
+                        onClick={() => adapterRef.current?.setPlaybackRate(rate)}
+                        style={active ? primaryBtnStyle : secondaryBtnStyle}
+                      >
+                        {rate}x
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+            )}
+
+            {/* Proporção da Tela */}
+            <div>
+              <div style={panelSectionLabelStyle}>Proporção da Tela</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                {ASPECT_MODES.map(({ mode, label }) => {
+                  const active = currentAspectMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      className="tv-focusable"
+                      onClick={() => adapterRef.current?.setAspectMode(mode)}
+                      style={active ? primaryBtnStyle : secondaryBtnStyle}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Qualidade */}
+            <div>
+              <div style={panelSectionLabelStyle}>Qualidade</div>
+              {snapshot && snapshot.qualityLevels.length > 0 ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
                   {snapshot.qualityLevels.map((q) => (
                     <button
@@ -554,14 +639,15 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <span style={statusPillStyle}>Original (Stream direto)</span>
+              )}
+            </div>
 
-            {snapshot.audioTracks.length > 0 && (
-              <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)', marginBottom: '0.4rem' }}>
-                  Áudio
-                </div>
+            {/* Áudio */}
+            <div>
+              <div style={panelSectionLabelStyle}>Áudio</div>
+              {snapshot && snapshot.audioTracks.length > 0 ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
                   {snapshot.audioTracks.map((t) => (
                     <button
@@ -575,14 +661,15 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <span style={statusPillStyle}>Áudio padrão do vídeo</span>
+              )}
+            </div>
 
-            {snapshot.subtitleTracks.length > 0 && (
-              <div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)', marginBottom: '0.4rem' }}>
-                  Legendas
-                </div>
+            {/* Legendas */}
+            <div>
+              <div style={panelSectionLabelStyle}>Legendas</div>
+              {snapshot && snapshot.subtitleTracks.length > 0 ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
                   {snapshot.subtitleTracks.map((t) => (
                     <button
@@ -596,8 +683,10 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <span style={statusPillStyle}>Nenhuma faixa de legenda embutida</span>
+              )}
+            </div>
           </div>
         )}
 
@@ -617,46 +706,79 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
             boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55)',
           }}
         >
-          {!item.source.isLive && snapshot && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-              <span style={{ fontSize: 'var(--text-xs)', minWidth: '3.4rem', color: 'var(--brand-text-secondary)' }}>
-                {formatTime(snapshot.currentTime)}
-              </span>
-              <div
-                role="slider"
-                aria-label="Progresso da reprodução"
-                aria-valuemin={0}
-                aria-valuemax={Math.floor(snapshot.duration || 0)}
-                aria-valuenow={Math.floor(snapshot.currentTime || 0)}
-                onClick={handleProgressBarClick}
+          {!item.source.isLive && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <span
                 style={{
-                  flex: 1,
-                  padding: '12px 0',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
+                  fontSize: 'var(--text-xs)',
+                  minWidth: '3.6rem',
+                  color: scrubTime !== null ? 'var(--brand-primary)' : 'var(--brand-text-secondary)',
+                  fontWeight: scrubTime !== null ? 800 : 600,
+                  fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                <div
-                  style={{
-                    width: '100%',
-                    height: '4px',
-                    borderRadius: '999px',
-                    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${progressPercent}%`,
-                      height: '100%',
-                      backgroundColor: 'var(--brand-primary)',
-                    }}
-                  />
-                </div>
-              </div>
-              <span style={{ fontSize: 'var(--text-xs)', minWidth: '3.4rem', textAlign: 'right', color: 'var(--brand-text-secondary)' }}>
-                {formatTime(snapshot.duration)}
+                {formatTime(displayTimeSec)}
+              </span>
+
+              <input
+                type="range"
+                aria-label="Linha do tempo da reprodução"
+                min={0}
+                max={maxScrubSec}
+                step={1}
+                disabled={durationSec <= 0}
+                value={clampedDisplayTime}
+                className="tv-focusable"
+                onPointerDown={() => {
+                  isScrubbingRef.current = true;
+                  clearHideTimer();
+                }}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (!Number.isFinite(val)) return;
+                  if (isScrubbingRef.current) {
+                    setScrubTime(val);
+                  } else {
+                    adapterRef.current?.seek(val);
+                    revealOsd();
+                  }
+                }}
+                onPointerUp={(e) => {
+                  if (isScrubbingRef.current) {
+                    commitScrub(Number(e.currentTarget.value));
+                  }
+                }}
+                onPointerCancel={(e) => {
+                  if (isScrubbingRef.current) {
+                    commitScrub(Number(e.currentTarget.value));
+                  }
+                }}
+                onKeyUp={(e) => {
+                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    commitScrub(Number(e.currentTarget.value));
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  height: '28px',
+                  cursor: durationSec > 0 ? 'pointer' : 'default',
+                  accentColor: 'var(--brand-primary)',
+                  background: `linear-gradient(to right, var(--brand-primary) 0%, var(--brand-primary) ${progressPercent}%, rgba(255, 255, 255, 0.22) ${progressPercent}%, rgba(255, 255, 255, 0.22) 100%)`,
+                  borderRadius: '999px',
+                  touchAction: 'none',
+                }}
+              />
+
+              <span
+                style={{
+                  fontSize: 'var(--text-xs)',
+                  minWidth: '3.6rem',
+                  textAlign: 'right',
+                  color: 'var(--brand-text-secondary)',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {formatTime(durationSec)}
               </span>
             </div>
           )}
@@ -700,15 +822,15 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
 
             <button
               type="button"
-              aria-label="Faixas de áudio, legendas e qualidade"
+              aria-label="Ajustes de velocidade, proporção, áudio e legendas"
               className="tv-focusable"
               onClick={() => {
                 setShowChannelDrawer(false);
                 setShowTracksPanel((v) => !v);
               }}
-              style={secondaryBtnStyle}
+              style={showTracksPanel ? primaryBtnStyle : secondaryBtnStyle}
             >
-              ⚙ Faixas
+              ⚙ Ajustes
             </button>
           </div>
         </div>
@@ -800,7 +922,8 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {ch.num}. {ch.name}
+                      {ch.num != null ? `${ch.num}. ` : ''}
+                      {ch.name || 'Canal sem nome'}
                     </span>
                     {isCurrent && (
                       <span style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-primary)', fontWeight: 800, flexShrink: 0 }}>
@@ -830,6 +953,26 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
       )}
     </div>
   );
+};
+
+const panelSectionLabelStyle: React.CSSProperties = {
+  fontSize: 'var(--text-xs)',
+  color: 'var(--brand-text-secondary)',
+  fontWeight: 700,
+  marginBottom: '0.45rem',
+  textTransform: 'uppercase',
+  letterSpacing: '0.04em',
+};
+
+const statusPillStyle: React.CSSProperties = {
+  display: 'inline-block',
+  padding: '0.45rem 0.85rem',
+  borderRadius: '999px',
+  backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.1))',
+  color: 'var(--brand-text-secondary)',
+  fontSize: 'var(--text-xs)',
+  fontWeight: 600,
 };
 
 const primaryBtnStyle: React.CSSProperties = {

@@ -9,6 +9,8 @@ export type PlayerStatus =
 
 export type RuntimePlatform = 'android-tv' | 'tizen' | 'webos' | 'web';
 
+export type VideoAspectMode = 'contain' | 'cover' | 'fill';
+
 export interface PlayerMediaSource {
   url: string;
   title: string;
@@ -43,6 +45,8 @@ export interface PlayerSnapshot {
   volume: number;
   muted: boolean;
   isLive: boolean;
+  playbackRate: number;
+  aspectMode: VideoAspectMode;
   audioTracks: TrackOption[];
   subtitleTracks: TrackOption[];
   qualityLevels: QualityOption[];
@@ -65,6 +69,8 @@ export interface PlayerAdapter {
   setAudioTrack(trackId: number): void;
   setSubtitleTrack(trackId: number): void;
   setQualityLevel(levelId: number): void;
+  setPlaybackRate(rate: number): void;
+  setAspectMode(mode: VideoAspectMode): void;
   stop(): void;
   destroy(): void;
   getSnapshot(): PlayerSnapshot;
@@ -85,6 +91,8 @@ export function createInitialSnapshot(
     volume: 1,
     muted: false,
     isLive: false,
+    playbackRate: 1,
+    aspectMode: 'contain',
     audioTracks: [],
     subtitleTracks: [],
     qualityLevels: [],

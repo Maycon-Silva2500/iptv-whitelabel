@@ -13,6 +13,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
+import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -21,9 +22,13 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
@@ -94,6 +99,14 @@ class MainActivity : AppCompatActivity() {
                     else -> "idle"
                 }
                 dispatchPlayerEvent(JSONObject().put("type", "state").put("status", status))
+                if (playbackState == Player.STATE_READY) {
+                    emitProgressNow()
+                    emitCurrentTracks()
+                }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                emitCurrentTracks()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -145,6 +158,84 @@ class MainActivity : AppCompatActivity() {
 
         // Carrega o bundle compilado de apps/web-tv/dist copiado para app/src/main/assets/www/
         webView.loadUrl("file:///android_asset/www/index.html")
+    }
+
+    private fun emitProgressNow() {
+        if (!::exoPlayer.isInitialized) return
+        val posSec = exoPlayer.currentPosition.coerceAtLeast(0L) / 1000.0
+        val durSec = if (exoPlayer.duration > 0) exoPlayer.duration / 1000.0 else 0.0
+        val bufPct = exoPlayer.bufferedPercentage
+        dispatchPlayerEvent(
+            JSONObject()
+                .put("type", "progress")
+                .put("currentTime", posSec)
+                .put("duration", durSec)
+                .put("bufferedPercent", bufPct)
+        )
+    }
+
+    private fun emitCurrentTracks() {
+        if (!::exoPlayer.isInitialized) return
+        val audioArray = JSONArray()
+        val subtitleArray = JSONArray()
+        var audioIndex = 0
+        var subIndex = 0
+        var anySubSelected = false
+
+        for (group in exoPlayer.currentTracks.groups) {
+            when (group.type) {
+                C.TRACK_TYPE_AUDIO -> {
+                    for (i in 0 until group.length) {
+                        val fmt = group.getTrackFormat(i)
+                        val label = fmt.label ?: fmt.language?.uppercase() ?: "Áudio ${audioIndex + 1}"
+                        audioArray.put(
+                            JSONObject()
+                                .put("id", audioIndex)
+                                .put("label", label)
+                                .put("language", fmt.language ?: "")
+                                .put("active", group.isTrackSelected(i))
+                        )
+                        audioIndex += 1
+                    }
+                }
+                C.TRACK_TYPE_TEXT -> {
+                    for (i in 0 until group.length) {
+                        val fmt = group.getTrackFormat(i)
+                        val selected = group.isTrackSelected(i)
+                        if (selected) anySubSelected = true
+                        val label = fmt.label ?: fmt.language?.uppercase() ?: "Legenda ${subIndex + 1}"
+                        subtitleArray.put(
+                            JSONObject()
+                                .put("id", subIndex)
+                                .put("label", label)
+                                .put("language", fmt.language ?: "")
+                                .put("active", selected)
+                        )
+                        subIndex += 1
+                    }
+                }
+            }
+        }
+
+        val finalSubtitles = JSONArray()
+        if (subtitleArray.length() > 0) {
+            finalSubtitles.put(
+                JSONObject()
+                    .put("id", -1)
+                    .put("label", "Desativada")
+                    .put("active", !anySubSelected)
+            )
+            for (i in 0 until subtitleArray.length()) {
+                finalSubtitles.put(subtitleArray.getJSONObject(i))
+            }
+        }
+
+        dispatchPlayerEvent(
+            JSONObject()
+                .put("type", "tracks")
+                .put("audioTracks", audioArray)
+                .put("subtitleTracks", finalSubtitles)
+        )
     }
 
     private fun dispatchPlayerEvent(payload: JSONObject) {
@@ -239,7 +330,29 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun seekTo(positionMs: Long) {
-            mainHandler.post { exoPlayer.seekTo(positionMs.coerceAtLeast(0L)) }
+            mainHandler.post {
+                exoPlayer.seekTo(positionMs.coerceAtLeast(0L))
+                emitProgressNow()
+            }
+        }
+
+        @JavascriptInterface
+        fun setPlaybackRate(rate: Float) {
+            mainHandler.post {
+                exoPlayer.setPlaybackSpeed(rate.coerceIn(0.5f, 2.0f))
+            }
+        }
+
+        @JavascriptInterface
+        @OptIn(UnstableApi::class)
+        fun setAspectMode(mode: String) {
+            mainHandler.post {
+                playerView.resizeMode = when (mode) {
+                    "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    "fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                }
+            }
         }
 
         @JavascriptInterface

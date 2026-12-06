@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   authenticateAcrossServers,
   FavoriteItem,
@@ -50,6 +50,11 @@ export const App: React.FC = () => {
   const [history, setHistory] = useState<WatchHistoryItem[]>(() => library.getHistory());
   const [activePlayback, setActivePlayback] = useState<ActivePlaybackItem | null>(null);
   const [quickChannels, setQuickChannels] = useState<XtreamLiveStream[]>([]);
+  const screenBackHandlerRef = useRef<(() => boolean) | null>(null);
+
+  const registerBackHandler = useCallback((handler: (() => boolean) | null) => {
+    screenBackHandlerRef.current = handler;
+  }, []);
 
   const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.id)), [favorites]);
 
@@ -137,7 +142,12 @@ export const App: React.FC = () => {
     enabled: !showSplash && !activePlayback,
     onBack:
       client && authInfo && activeSection !== 'home'
-        ? () => setActiveSection('home')
+        ? () => {
+            if (screenBackHandlerRef.current?.()) {
+              return;
+            }
+            setActiveSection('home');
+          }
         : undefined,
   });
 
@@ -155,8 +165,8 @@ export const App: React.FC = () => {
         isFavorite: favoriteIds.has(id),
         source: {
           url: client.buildLiveStreamUrl(channel.stream_id, 'm3u8'),
-          title: channel.name,
-          subtitle: `Canal #${channel.num}`,
+          title: channel.name || 'Canal ao Vivo',
+          subtitle: channel.num != null ? `Canal #${channel.num}` : 'TV ao Vivo',
           isLive: true,
           poster: channel.stream_icon || undefined,
         },
@@ -219,8 +229,8 @@ export const App: React.FC = () => {
         isFavorite: favoriteIds.has(`series:${series.series_id}`),
         source: {
           url: client.buildSeriesEpisodeUrl(episode.id, ext),
-          title: `${series.name} — T${episode.season}E${episode.episode_num}`,
-          subtitle: episode.title,
+          title: `${series.name || 'Série'} — T${episode.season ?? 1}E${episode.episode_num ?? ''}`,
+          subtitle: episode.title || `Episódio ${episode.episode_num ?? ''}`,
           isLive: false,
           startPositionSec: resumeSec,
           poster: series.cover || undefined,
@@ -392,13 +402,14 @@ export const App: React.FC = () => {
             favoriteIds={favoriteIds}
             getResumeProgress={getResumePercent}
             onPlayMovie={handlePlayMovie}
+            registerBackHandler={registerBackHandler}
             onToggleFavorite={(m) =>
               setFavorites(
                 library.toggleFavorite({
                   id: `movie:${m.stream_id}`,
                   contentType: 'movie',
                   streamId: m.stream_id,
-                  title: m.name,
+                  title: m.name || 'Filme',
                   poster: m.stream_icon || undefined,
                   containerExtension: m.container_extension,
                 })
@@ -412,13 +423,14 @@ export const App: React.FC = () => {
             client={client}
             favoriteIds={favoriteIds}
             onPlayEpisode={handlePlayEpisode}
+            registerBackHandler={registerBackHandler}
             onToggleFavorite={(s) =>
               setFavorites(
                 library.toggleFavorite({
                   id: `series:${s.series_id}`,
                   contentType: 'series',
                   streamId: s.series_id,
-                  title: s.name,
+                  title: s.name || 'Série',
                   poster: s.cover || undefined,
                 })
               )

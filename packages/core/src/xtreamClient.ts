@@ -111,7 +111,15 @@ export class XtreamCodesClient {
 
   async authenticate(): Promise<XtreamAuthResponse> {
     const res = await this.request<XtreamAuthResponse>(undefined, undefined, false);
-    if (!res?.user_info || res.user_info.status === 'Disabled' || res.user_info.status === 'Expired') {
+    const authFlag = (res?.user_info as { auth?: number | string } | undefined)?.auth;
+    if (
+      !res?.user_info ||
+      authFlag === 0 ||
+      authFlag === '0' ||
+      !res.user_info.username ||
+      res.user_info.status === 'Disabled' ||
+      res.user_info.status === 'Expired'
+    ) {
       throw new Error(
         res?.user_info?.status === 'Expired'
           ? 'Conta expirada no provedor Xtream Codes.'
@@ -169,7 +177,7 @@ export class XtreamCodesClient {
       true
     );
 
-    const listings = raw?.epg_listings ?? [];
+    const listings = Array.isArray(raw?.epg_listings) ? raw.epg_listings : [];
     const now = Date.now();
 
     return listings.map((entry) => {

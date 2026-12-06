@@ -66,8 +66,8 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return streams.filter((item) => {
-      if (selectedCat !== 'ALL' && item.category_id !== selectedCat) return false;
-      if (q && !item.name.toLowerCase().includes(q)) return false;
+      if (selectedCat !== 'ALL' && String(item.category_id ?? '') !== selectedCat) return false;
+      if (q && !(item.name || '').toLowerCase().includes(q)) return false;
       return true;
     });
   }, [streams, selectedCat, search]);
@@ -111,20 +111,23 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
         >
           Todos
         </button>
-        {categories.map((cat) => (
-          <button
-            key={cat.category_id}
-            type="button"
-            className="tv-focusable"
-            onClick={() => {
-              setSelectedCat(cat.category_id);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            style={pillStyle(selectedCat === cat.category_id)}
-          >
-            {cat.category_name}
-          </button>
-        ))}
+        {categories.map((cat) => {
+          const catId = String(cat.category_id ?? '');
+          return (
+            <button
+              key={catId}
+              type="button"
+              className="tv-focusable"
+              onClick={() => {
+                setSelectedCat(catId);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              style={pillStyle(selectedCat === catId)}
+            >
+              {cat.category_name || 'Sem Categoria'}
+            </button>
+          );
+        })}
       </div>
 
       {loading && <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando canais...</div>}
@@ -140,8 +143,8 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
         {visibleItems.map((ch) => (
           <ContentCard
             key={ch.stream_id}
-            title={ch.name}
-            subtitle={`Canal #${ch.num}`}
+            title={ch.name || 'Canal sem nome'}
+            subtitle={ch.num != null ? `Canal #${ch.num}` : 'TV ao Vivo'}
             badge="AO VIVO"
             imageUrl={ch.stream_icon || undefined}
             aspect="landscape"

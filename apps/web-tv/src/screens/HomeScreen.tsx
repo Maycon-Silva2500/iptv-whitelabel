@@ -32,11 +32,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onPlayFavorite,
 }) => {
   const { brand } = useBrandTheme();
-  const expTimestamp = authInfo.user_info.exp_date ? Number(authInfo.user_info.exp_date) * 1000 : null;
+  const userInfo = authInfo?.user_info;
+  const expTimestamp = userInfo?.exp_date ? Number(userInfo.exp_date) * 1000 : null;
   const expLabel =
     expTimestamp && Number.isFinite(expTimestamp)
       ? new Date(expTimestamp).toLocaleDateString('pt-BR')
       : 'Ilimitado';
+  const activeCons = userInfo?.active_cons ?? '0';
+  const maxCons = userInfo?.max_connections ?? '1';
 
   const heroItem = history[0] ?? null;
   const heroProgress =
@@ -234,7 +237,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--brand-text-secondary)', lineHeight: 1.5 }}>
                 Cinema sob demanda, séries completas e canais ao vivo com guia EPG oficial.
-                Conexões ativas: {authInfo.user_info.active_cons}/{authInfo.user_info.max_connections}.
+                Conexões ativas: {activeCons}/{maxCons}.
               </p>
 
               <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   XtreamCategory,
   XtreamCodesClient,
@@ -13,6 +13,13 @@ interface MoviesScreenProps {
   getResumeProgress: (id: string) => number;
   onPlayMovie: (movie: XtreamVodStream, info?: XtreamVodInfo | null) => void;
   onToggleFavorite: (movie: XtreamVodStream) => void;
+  registerBackHandler?: (handler: (() => boolean) | null) => void;
+}
+
+function firstBackdrop(value: string[] | string | undefined): string | undefined {
+  if (Array.isArray(value)) return value.find((v) => typeof v === 'string' && v.trim().length > 0);
+  if (typeof value === 'string' && value.trim().length > 0) return value;
+  return undefined;
 }
 
 const PAGE_SIZE = 48;
@@ -23,7 +30,9 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
   getResumeProgress,
   onPlayMovie,
   onToggleFavorite,
+  registerBackHandler,
 }) => {
+  const detailReqRef = useRef(0);
   const [categories, setCategories] = useState<XtreamCategory[]>([]);
   const [selectedCat, setSelectedCat] = useState<string>('ALL');
   const [movies, setMovies] = useState<XtreamVodStream[]>([]);
@@ -58,22 +67,42 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
     };
   }, [client]);
 
+  useEffect(() => {
+    if (!registerBackHandler) return;
+    if (selectedMovie) {
+      registerBackHandler(() => {
+        setSelectedMovie(null);
+        return true;
+      });
+    } else {
+      registerBackHandler(null);
+    }
+    return () => registerBackHandler(null);
+  }, [registerBackHandler, selectedMovie]);
+
   const openDetails = (movie: XtreamVodStream) => {
+    const reqId = ++detailReqRef.current;
     setSelectedMovie(movie);
     setMovieInfo(null);
     setLoadingInfo(true);
     client
       .getVodInfo(movie.stream_id)
-      .then((info) => setMovieInfo(info))
-      .catch(() => setMovieInfo(null))
-      .finally(() => setLoadingInfo(false));
+      .then((info) => {
+        if (detailReqRef.current === reqId) setMovieInfo(info);
+      })
+      .catch(() => {
+        if (detailReqRef.current === reqId) setMovieInfo(null);
+      })
+      .finally(() => {
+        if (detailReqRef.current === reqId) setLoadingInfo(false);
+      });
   };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return movies.filter((m) => {
-      if (selectedCat !== 'ALL' && m.category_id !== selectedCat) return false;
-      if (q && !m.name.toLowerCase().includes(q)) return false;
+      if (selectedCat !== 'ALL' && String(m.category_id ?? '') !== selectedCat) return false;
+      if (q && !(m.name || '').toLowerCase().includes(q)) return false;
       return true;
     });
   }, [movies, selectedCat, search]);
@@ -81,7 +110,7 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
   if (selectedMovie) {
     const fav = favoriteIds.has(`movie:${selectedMovie.stream_id}`);
     const posterSrc = movieInfo?.info?.movie_image || selectedMovie.stream_icon;
-    const backdropSrc = movieInfo?.info?.backdrop_path?.[0] || posterSrc;
+    const backdropSrc = firstBackdrop(movieInfo?.info?.backdrop_path) || posterSrc;
     const resumePct = getResumeProgress(`movie:${selectedMovie.stream_id}`);
 
     return (
@@ -289,20 +318,23 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
         >
           Todos
         </button>
-        {categories.map((cat) => (
-          <button
-            key={cat.category_id}
-            type="button"
-            className="tv-focusable"
-            onClick={() => {
-              setSelectedCat(cat.category_id);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            style={pillStyle(selectedCat === cat.category_id)}
-          >
-            {cat.category_name}
-          </button>
-        ))}
+        {categories.map((cat) => {
+          const catId = String(cat.category_id ?? '');
+          return (
+            <button
+              key={catId}
+              type="button"
+              className="tv-focusable"
+              onClick={() => {
+                setSelectedCat(catId);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              style={pillStyle(selectedCat === catId)}
+            >
+              {cat.category_name || 'Sem Categoria'}
+            </button>
+          );
+        })}
       </div>
 
       {loading && <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando catálogo de filmes...</div>}
@@ -312,8 +344,8 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
         {filtered.slice(0, visibleCount).map((m) => (
           <ContentCard
             key={m.stream_id}
-            title={m.name}
-            subtitle={m.rating ? `★ ${m.rating}` : m.container_extension.toUpperCase()}
+            title={m.name || 'Filme sem título'}
+            subtitle={m.rating ? `★ ${m.rating}` : (m.container_extension || 'VOD').toUpperCase()}
             imageUrl={m.stream_icon || undefined}
             aspect="poster"
             isFavorite={favoriteIds.has(`movie:${m.stream_id}`)}

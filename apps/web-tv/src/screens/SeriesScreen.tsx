@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   XtreamCategory,
   XtreamCodesClient,
@@ -13,6 +13,28 @@ interface SeriesScreenProps {
   favoriteIds: Set<string>;
   onPlayEpisode: (series: XtreamSeries, episode: XtreamEpisode) => void;
   onToggleFavorite: (series: XtreamSeries) => void;
+  registerBackHandler?: (handler: (() => boolean) | null) => void;
+}
+
+function firstBackdrop(value: string[] | string | undefined): string | undefined {
+  if (Array.isArray(value)) return value.find((v) => typeof v === 'string' && v.trim().length > 0);
+  if (typeof value === 'string' && value.trim().length > 0) return value;
+  return undefined;
+}
+
+function normalizeEpisodesMap(
+  raw: unknown
+): Record<string, XtreamEpisode[]> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const result: Record<string, XtreamEpisode[]> = {};
+  for (const [key, list] of Object.entries(raw as Record<string, unknown>)) {
+    if (Array.isArray(list)) {
+      result[key] = list as XtreamEpisode[];
+    }
+  }
+  return result;
 }
 
 const PAGE_SIZE = 48;
@@ -22,7 +44,9 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
   favoriteIds,
   onPlayEpisode,
   onToggleFavorite,
+  registerBackHandler,
 }) => {
+  const detailReqRef = useRef(0);
   const [categories, setCategories] = useState<XtreamCategory[]>([]);
   const [selectedCat, setSelectedCat] = useState<string>('ALL');
   const [seriesList, setSeriesList] = useState<XtreamSeries[]>([]);
@@ -58,40 +82,61 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
     };
   }, [client]);
 
+  useEffect(() => {
+    if (!registerBackHandler) return;
+    if (selectedSeries) {
+      registerBackHandler(() => {
+        setSelectedSeries(null);
+        return true;
+      });
+    } else {
+      registerBackHandler(null);
+    }
+    return () => registerBackHandler(null);
+  }, [registerBackHandler, selectedSeries]);
+
   const openSeries = (series: XtreamSeries) => {
+    const reqId = ++detailReqRef.current;
     setSelectedSeries(series);
     setSeriesInfo(null);
     setLoadingInfo(true);
     client
       .getSeriesInfo(series.series_id)
       .then((info) => {
+        if (detailReqRef.current !== reqId) return;
         setSeriesInfo(info);
-        const seasonKeys = Object.keys(info?.episodes ?? {});
+        const episodesMap = normalizeEpisodesMap(info?.episodes);
+        const seasonKeys = Object.keys(episodesMap);
         if (seasonKeys.length > 0) {
           setActiveSeason(seasonKeys[0]);
         }
       })
-      .catch(() => setSeriesInfo(null))
-      .finally(() => setLoadingInfo(false));
+      .catch(() => {
+        if (detailReqRef.current === reqId) setSeriesInfo(null);
+      })
+      .finally(() => {
+        if (detailReqRef.current === reqId) setLoadingInfo(false);
+      });
   };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return seriesList.filter((s) => {
-      if (selectedCat !== 'ALL' && s.category_id !== selectedCat) return false;
-      if (q && !s.name.toLowerCase().includes(q)) return false;
+      if (selectedCat !== 'ALL' && String(s.category_id ?? '') !== selectedCat) return false;
+      if (q && !(s.name || '').toLowerCase().includes(q)) return false;
       return true;
     });
   }, [seriesList, selectedCat, search]);
 
   if (selectedSeries) {
-    const seasonKeys = Object.keys(seriesInfo?.episodes ?? {});
-    const episodes = seriesInfo?.episodes?.[activeSeason] ?? [];
+    const episodesMap = normalizeEpisodesMap(seriesInfo?.episodes);
+    const seasonKeys = Object.keys(episodesMap);
+    const episodes = episodesMap[activeSeason] ?? [];
     const fav = favoriteIds.has(`series:${selectedSeries.series_id}`);
     const posterSrc = seriesInfo?.info?.cover || selectedSeries.cover;
     const backdropSrc =
-      seriesInfo?.info?.backdrop_path?.[0] ||
-      selectedSeries.backdrop_path?.[0] ||
+      firstBackdrop(seriesInfo?.info?.backdrop_path) ||
+      firstBackdrop(selectedSeries.backdrop_path) ||
       posterSrc;
     const rating = seriesInfo?.info?.rating || selectedSeries.rating;
     const genre = seriesInfo?.info?.genre || selectedSeries.genre;
@@ -268,9 +313,9 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
                   <span style={{ color: 'var(--brand-primary)', marginRight: '0.45rem' }}>
-                    T{ep.season}E{ep.episode_num}
+                    T{ep.season ?? activeSeason}E{ep.episode_num ?? ''}
                   </span>
-                  {ep.title}
+                  {ep.title || `Episódio ${ep.episode_num ?? ''}`}
                 </div>
                 {ep.info?.plot && (
                   <div
@@ -342,20 +387,23 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
         >
           Todas
         </button>
-        {categories.map((cat) => (
-          <button
-            key={cat.category_id}
-            type="button"
-            className="tv-focusable"
-            onClick={() => {
-              setSelectedCat(cat.category_id);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            style={pillStyle(selectedCat === cat.category_id)}
-          >
-            {cat.category_name}
-          </button>
-        ))}
+        {categories.map((cat) => {
+          const catId = String(cat.category_id ?? '');
+          return (
+            <button
+              key={catId}
+              type="button"
+              className="tv-focusable"
+              onClick={() => {
+                setSelectedCat(catId);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              style={pillStyle(selectedCat === catId)}
+            >
+              {cat.category_name || 'Sem Categoria'}
+            </button>
+          );
+        })}
       </div>
 
       {loading && <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando séries...</div>}
@@ -365,8 +413,8 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
         {filtered.slice(0, visibleCount).map((s) => (
           <ContentCard
             key={s.series_id}
-            title={s.name}
-            subtitle={s.rating ? `★ ${s.rating}` : s.genre}
+            title={s.name || 'Série sem título'}
+            subtitle={s.rating ? `★ ${s.rating}` : s.genre || 'Série'}
             imageUrl={s.cover || undefined}
             aspect="poster"
             isFavorite={favoriteIds.has(`series:${s.series_id}`)}
