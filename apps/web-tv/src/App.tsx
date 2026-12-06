@@ -48,6 +48,7 @@ export const App: React.FC = () => {
   const [favorites, setFavorites] = useState<FavoriteItem[]>(() => library.getFavorites());
   const [history, setHistory] = useState<WatchHistoryItem[]>(() => library.getHistory());
   const [activePlayback, setActivePlayback] = useState<ActivePlaybackItem | null>(null);
+  const [quickChannels, setQuickChannels] = useState<XtreamLiveStream[]>([]);
 
   const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.id)), [favorites]);
 
@@ -55,7 +56,8 @@ export const App: React.FC = () => {
     const updateSize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const label = w >= 3840 ? '4K UHD' : w >= 1920 ? '1080p Full HD' : '720p HD';
+      const label =
+        w >= 3840 ? '4K UHD' : w >= 1920 ? '1080p Full HD' : w <= 768 ? 'Mobile' : '720p HD';
       setViewportInfo(`${w}x${h} (${label})`);
     };
     updateSize();
@@ -104,16 +106,18 @@ export const App: React.FC = () => {
   // Navegação global D-Pad quando o player fullscreen não está aberto
   useDpadNavigation({
     enabled: !showSplash && !activePlayback,
-    onBack: () => {
-      if (activeSection !== 'home') {
-        setActiveSection('home');
-      }
-    },
+    onBack:
+      client && authInfo && activeSection !== 'home'
+        ? () => setActiveSection('home')
+        : undefined,
   });
 
   const handlePlayChannel = useCallback(
-    (channel: XtreamLiveStream) => {
+    (channel: XtreamLiveStream, categoryChannels?: XtreamLiveStream[]) => {
       if (!client) return;
+      if (categoryChannels && categoryChannels.length > 0) {
+        setQuickChannels(categoryChannels);
+      }
       const id = `live:${channel.stream_id}`;
       setActivePlayback({
         id,
@@ -285,6 +289,7 @@ export const App: React.FC = () => {
     setClient(null);
     setAuthInfo(null);
     setActivePlayback(null);
+    setQuickChannels([]);
     setActiveSection('home');
   }, [storage, client]);
 
@@ -296,8 +301,8 @@ export const App: React.FC = () => {
     return (
       <div
         style={{
-          width: '100vw',
-          height: '100vh',
+          width: '100%',
+          height: '100dvh',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -340,6 +345,7 @@ export const App: React.FC = () => {
             favorites={favorites}
             onNavigate={setActiveSection}
             onResumeItem={handleResumeHistoryItem}
+            onPlayFavorite={handlePlayFavorite}
           />
         )}
 
@@ -396,13 +402,18 @@ export const App: React.FC = () => {
         )}
 
         {activeSection === 'favorites' && (
-          <FavoritesScreen favorites={favorites} onPlayFavorite={handlePlayFavorite} />
+          <FavoritesScreen
+            favorites={favorites}
+            onPlayFavorite={handlePlayFavorite}
+            onSwitchTab={setActiveSection}
+          />
         )}
 
         {activeSection === 'history' && (
           <HistoryScreen
             history={history}
             onResumeItem={handleResumeHistoryItem}
+            onSwitchTab={setActiveSection}
             onClearHistory={() => {
               library.clearHistory();
               setHistory([]);
@@ -412,6 +423,7 @@ export const App: React.FC = () => {
 
         {activeSection === 'settings' && (
           <SettingsScreen
+            authInfo={authInfo}
             serverOrigin={client.getServerOrigin()}
             viewportInfo={viewportInfo}
             onReplaySplash={() => setShowSplash(true)}
@@ -424,6 +436,9 @@ export const App: React.FC = () => {
       {activePlayback && (
         <VideoPlayerOverlay
           item={activePlayback}
+          client={client}
+          quickChannels={quickChannels}
+          onSelectChannel={(ch) => handlePlayChannel(ch)}
           onClose={() => setActivePlayback(null)}
           onProgressSave={handleProgressSave}
           onToggleFavorite={() => {

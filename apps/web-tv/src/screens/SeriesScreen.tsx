@@ -88,15 +88,23 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
     const seasonKeys = Object.keys(seriesInfo?.episodes ?? {});
     const episodes = seriesInfo?.episodes?.[activeSeason] ?? [];
     const fav = favoriteIds.has(`series:${selectedSeries.series_id}`);
+    const posterSrc = seriesInfo?.info?.cover || selectedSeries.cover;
+    const backdropSrc =
+      seriesInfo?.info?.backdrop_path?.[0] ||
+      selectedSeries.backdrop_path?.[0] ||
+      posterSrc;
+    const rating = seriesInfo?.info?.rating || selectedSeries.rating;
+    const genre = seriesInfo?.info?.genre || selectedSeries.genre;
+    const releaseDate = seriesInfo?.info?.releaseDate || selectedSeries.releaseDate;
 
     return (
-      <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+      <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
           <button
             type="button"
             className="tv-focusable"
             onClick={() => setSelectedSeries(null)}
-            style={secondaryBtnStyle}
+            style={glassBtnStyle}
           >
             ← Voltar para Séries
           </button>
@@ -105,33 +113,121 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
             type="button"
             className="tv-focusable"
             onClick={() => onToggleFavorite(selectedSeries)}
-            style={secondaryBtnStyle}
+            style={glassBtnStyle}
           >
-            {fav ? '★ Favorito' : '☆ Favoritar Série'}
+            {fav ? '★ Favorito' : '☆ Favoritar'}
           </button>
         </div>
 
-        <div
+        {/* Ambient Focus Stage */}
+        <section
+          className="atelier-glass-card"
           style={{
-            backgroundColor: 'var(--brand-surface)',
-            border: '1px solid var(--brand-border)',
-            borderRadius: 'var(--card-radius)',
-            padding: '1.25rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.75rem',
+            position: 'relative',
+            overflow: 'hidden',
+            borderRadius: 'calc(var(--card-radius) + 4px)',
+            border: '1px solid var(--glass-border, var(--brand-border))',
+            backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.76))',
+            backdropFilter: 'blur(var(--glass-blur, 18px))',
+            padding: 'clamp(1.25rem, 2.5vw, 2.25rem)',
           }}
         >
-          <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 800 }}>{selectedSeries.name}</h1>
-          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--brand-text-secondary)', lineHeight: 1.5 }}>
-            {seriesInfo?.info?.plot || selectedSeries.plot || 'Sem sinopse disponível.'}
-          </p>
-        </div>
+          {backdropSrc && (
+            <img
+              src={backdropSrc}
+              alt=""
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                filter: 'blur(22px) saturate(1.15)',
+                transform: 'scale(1.1)',
+                opacity: 0.28,
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background:
+                'linear-gradient(135deg, rgba(7, 8, 12, 0.88) 0%, rgba(17, 19, 26, 0.72) 55%, rgba(7, 8, 12, 0.92) 100%)',
+              pointerEvents: 'none',
+            }}
+          />
 
-        {loadingInfo && <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando temporadas e episódios...</div>}
+          <div className="movie-detail-grid" style={{ position: 'relative', zIndex: 2, alignItems: 'start' }}>
+            <div
+              className="movie-detail-poster"
+              style={{
+                boxShadow: '0 20px 44px rgba(0, 0, 0, 0.6)',
+                border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.12))',
+              }}
+            >
+              {posterSrc && (
+                <img
+                  src={posterSrc}
+                  alt={selectedSeries.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              )}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', minWidth: 0 }}>
+              <h1
+                style={{
+                  fontSize: 'var(--text-2xl)',
+                  fontWeight: 800,
+                  letterSpacing: '-0.025em',
+                  lineHeight: 1.15,
+                }}
+              >
+                {selectedSeries.name}
+              </h1>
+
+              {/* Metadata Chips */}
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {rating && <span style={accentChipStyle}>★ {rating}</span>}
+                {releaseDate && <span style={metaChipStyle}>{releaseDate}</span>}
+                {genre && <span style={metaChipStyle}>{genre}</span>}
+                {seasonKeys.length > 0 && (
+                  <span style={metaChipStyle}>
+                    {seasonKeys.length} {seasonKeys.length === 1 ? 'temporada' : 'temporadas'}
+                  </span>
+                )}
+              </div>
+
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--brand-text-secondary)', lineHeight: 1.6 }}>
+                {seriesInfo?.info?.plot || selectedSeries.plot || 'Sem sinopse disponível.'}
+              </p>
+
+              {episodes[0] && (
+                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
+                  <button
+                    type="button"
+                    className="tv-focusable"
+                    onClick={() => onPlayEpisode(selectedSeries, episodes[0])}
+                    style={playBtnStyle}
+                  >
+                    ▶ Assistir T{episodes[0].season}E{episodes[0].episode_num}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {loadingInfo && (
+          <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando temporadas e episódios...</div>
+        )}
 
         {seasonKeys.length > 0 && (
-          <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+          <div className="category-pills-row">
             {seasonKeys.map((seasonKey) => (
               <button
                 key={seasonKey}
@@ -151,33 +247,56 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
             <button
               key={ep.id}
               type="button"
-              className="tv-focusable"
+              className="tv-focusable atelier-glass-card"
               onClick={() => onPlayEpisode(selectedSeries, ep)}
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                gap: '1rem',
-                padding: '0.9rem 1.15rem',
+                gap: '0.9rem',
+                padding: '0.95rem 1.15rem',
+                minHeight: '56px',
                 borderRadius: 'var(--card-radius)',
-                border: '1px solid var(--brand-border)',
-                backgroundColor: 'var(--brand-surface)',
+                border: '1px solid var(--glass-border, var(--brand-border))',
+                backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
+                backdropFilter: 'blur(var(--glass-blur, 16px))',
                 color: 'var(--brand-text-primary)',
                 textAlign: 'left',
                 cursor: 'pointer',
               }}
             >
-              <div>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
-                  T{ep.season}E{ep.episode_num} — {ep.title}
+                  <span style={{ color: 'var(--brand-primary)', marginRight: '0.45rem' }}>
+                    T{ep.season}E{ep.episode_num}
+                  </span>
+                  {ep.title}
                 </div>
                 {ep.info?.plot && (
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)', marginTop: '0.2rem' }}>
+                  <div
+                    style={{
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--brand-text-secondary)',
+                      marginTop: '0.25rem',
+                      lineHeight: 1.45,
+                    }}
+                  >
                     {ep.info.plot}
                   </div>
                 )}
               </div>
-              <span style={{ color: 'var(--brand-primary)', fontWeight: 800, fontSize: 'var(--text-xs)', flexShrink: 0 }}>
+              <span
+                style={{
+                  padding: '0.4rem 0.85rem',
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(229, 184, 105, 0.14)',
+                  border: '1px solid rgba(229, 184, 105, 0.35)',
+                  color: 'var(--brand-primary)',
+                  fontWeight: 800,
+                  fontSize: 'var(--text-xs)',
+                  flexShrink: 0,
+                }}
+              >
                 ▶ Assistir
               </span>
             </button>
@@ -191,7 +310,9 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 800 }}>Séries</h1>
+          <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 800, letterSpacing: '-0.025em' }}>
+            Séries
+          </h1>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)' }}>
             {filtered.length} séries disponíveis
           </p>
@@ -205,12 +326,11 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
             setVisibleCount(PAGE_SIZE);
           }}
           placeholder="Buscar série..."
-          className="tv-focusable"
-          style={searchStyle}
+          className="tv-focusable screen-search-input"
         />
       </header>
 
-      <div style={{ display: 'flex', gap: '0.55rem', overflowX: 'auto', paddingBottom: '0.35rem' }}>
+      <div className="category-pills-row">
         <button
           type="button"
           className="tv-focusable"
@@ -241,13 +361,7 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
       {loading && <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando séries...</div>}
       {error && <div style={{ color: '#FCA5A5' }}>{error}</div>}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(clamp(155px, 12.5vw, 230px), 1fr))',
-          gap: 'clamp(12px, 1.3vw, 22px)',
-        }}
-      >
+      <div className="content-grid-poster">
         {filtered.slice(0, visibleCount).map((s) => (
           <ContentCard
             key={s.series_id}
@@ -275,22 +389,13 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
   );
 };
 
-const searchStyle: React.CSSProperties = {
-  padding: '0.65rem 1rem',
-  borderRadius: '8px',
-  border: '1px solid var(--brand-border)',
-  backgroundColor: 'var(--brand-surface)',
-  color: 'var(--brand-text-primary)',
-  fontSize: 'var(--text-sm)',
-  minWidth: 'min(100%, 280px)',
-};
-
 const pillStyle = (active: boolean): React.CSSProperties => ({
-  padding: '0.5rem 0.95rem',
+  padding: '0.55rem 1.05rem',
+  minHeight: '44px',
   borderRadius: '999px',
-  border: active ? '1px solid var(--brand-primary)' : '1px solid var(--brand-border)',
-  backgroundColor: active ? 'var(--brand-primary)' : 'var(--brand-surface)',
-  color: active ? '#05080F' : 'var(--brand-text-primary)',
+  border: active ? '1px solid var(--brand-primary)' : '1px solid var(--glass-border, var(--brand-border))',
+  backgroundColor: active ? 'var(--brand-primary)' : 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
+  color: active ? '#07080C' : 'var(--brand-text-primary)',
   fontWeight: active ? 800 : 500,
   fontSize: 'var(--text-xs)',
   whiteSpace: 'nowrap',
@@ -298,23 +403,56 @@ const pillStyle = (active: boolean): React.CSSProperties => ({
   flexShrink: 0,
 });
 
-const secondaryBtnStyle: React.CSSProperties = {
-  padding: '0.65rem 1.1rem',
-  borderRadius: '8px',
-  border: '1px solid var(--brand-border)',
-  backgroundColor: 'var(--brand-surface-elevated)',
+const metaChipStyle: React.CSSProperties = {
+  padding: '0.3rem 0.75rem',
+  borderRadius: '999px',
+  backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.1))',
+  color: 'var(--brand-text-primary)',
+  fontSize: 'var(--text-xs)',
+  fontWeight: 600,
+};
+
+const accentChipStyle: React.CSSProperties = {
+  ...metaChipStyle,
+  backgroundColor: 'rgba(229, 184, 105, 0.15)',
+  border: '1px solid rgba(229, 184, 105, 0.4)',
+  color: 'var(--brand-primary)',
+  fontWeight: 800,
+};
+
+const glassBtnStyle: React.CSSProperties = {
+  padding: '0.7rem 1.2rem',
+  minHeight: '44px',
+  borderRadius: '999px',
+  border: '1px solid var(--glass-border, var(--brand-border))',
+  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
+  backdropFilter: 'blur(var(--glass-blur, 16px))',
   color: 'var(--brand-text-primary)',
   fontWeight: 600,
   fontSize: 'var(--text-xs)',
   cursor: 'pointer',
 };
 
+const playBtnStyle: React.CSSProperties = {
+  padding: '0.75rem 1.55rem',
+  minHeight: '46px',
+  borderRadius: '999px',
+  border: 'none',
+  backgroundColor: 'var(--brand-primary)',
+  color: '#07080C',
+  fontWeight: 800,
+  fontSize: 'var(--text-sm)',
+  cursor: 'pointer',
+};
+
 const loadMoreStyle: React.CSSProperties = {
   alignSelf: 'center',
-  padding: '0.75rem 1.5rem',
-  borderRadius: 'var(--card-radius)',
-  border: '1px solid var(--brand-border)',
-  backgroundColor: 'var(--brand-surface-elevated)',
+  padding: '0.75rem 1.6rem',
+  minHeight: '44px',
+  borderRadius: '999px',
+  border: '1px solid var(--glass-border, var(--brand-border))',
+  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.78))',
   color: 'var(--brand-primary)',
   fontWeight: 700,
   fontSize: 'var(--text-sm)',

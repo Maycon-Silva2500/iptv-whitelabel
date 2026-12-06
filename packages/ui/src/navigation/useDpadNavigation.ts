@@ -41,6 +41,13 @@ export function useDpadNavigation({
         return;
       }
 
+      // Em campos de texto, Escape primeiro remove o foco (fecha teclado virtual no celular)
+      if (inInput && action === 'back' && activeEl) {
+        event.preventDefault();
+        activeEl.blur();
+        return;
+      }
+
       if (
         action === 'play_pause' ||
         action === 'play' ||

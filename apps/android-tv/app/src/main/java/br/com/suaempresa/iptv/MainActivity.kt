@@ -5,13 +5,14 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -59,9 +60,21 @@ class MainActivity : AppCompatActivity() {
         playerView = findViewById(R.id.playerView)
         webView = findViewById(R.id.tvWebView)
 
+        configureSystemBars()
         initExoPlayer()
         initWebView()
+        setupBackHandling()
         mainHandler.postDelayed(progressTicker, 1000L)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configureSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        window.statusBarColor = Color.parseColor("#090B10")
+        window.navigationBarColor = Color.parseColor("#111622")
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
     }
 
     private fun initExoPlayer() {
@@ -103,6 +116,11 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     private fun initWebView() {
         webView.setBackgroundColor(Color.TRANSPARENT)
+        webView.overScrollMode = View.OVER_SCROLL_NEVER
+        webView.isVerticalScrollBarEnabled = false
+        webView.isHorizontalScrollBarEnabled = false
+        webView.isFocusable = true
+        webView.isFocusableInTouchMode = true
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = WebChromeClient()
         webView.settings.apply {
@@ -114,6 +132,12 @@ class MainActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             mediaPlaybackRequiresUserGesture = false
             cacheMode = WebSettings.LOAD_DEFAULT
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            textZoom = 100
         }
 
         webView.addJavascriptInterface(AndroidPlayerBridge(), "AndroidTvPlayer")
@@ -130,26 +154,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_DOWN) {
-            webView.evaluateJavascript(
-                "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 }));",
-                null
-            )
-            return true
-        }
-        return super.dispatchKeyEvent(event)
+    private fun setupBackHandling() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!::webView.isInitialized) {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    return
+                }
+                webView.evaluateJavascript(
+                    "(function(){var e=new KeyboardEvent('keydown',{key:'Escape',keyCode:27,cancelable:true});return !window.dispatchEvent(e);})()"
+                ) { handled ->
+                    if (handled != "true") {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            }
+        })
     }
 
     override fun onStop() {
         super.onStop()
-        exoPlayer.pause()
+        if (::exoPlayer.isInitialized) {
+            exoPlayer.pause()
+        }
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(progressTicker)
-        exoPlayer.release()
-        webView.destroy()
+        if (::exoPlayer.isInitialized) {
+            exoPlayer.release()
+        }
+        if (::webView.isInitialized) {
+            webView.destroy()
+        }
         super.onDestroy()
     }
 
@@ -157,10 +197,12 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, !enabled)
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
@@ -172,7 +214,7 @@ class MainActivity : AppCompatActivity() {
                 setImmersiveFullscreen(true)
                 playerView.visibility = View.VISIBLE
                 webView.evaluateJavascript(
-                    "document.documentElement.style.background='transparent';document.body.style.background='transparent';",
+                    "document.documentElement.classList.add('native-player-active');document.body.classList.add('native-player-active');document.documentElement.style.background='transparent';document.body.style.background='transparent';",
                     null
                 )
                 val mediaItem = MediaItem.fromUri(url)
@@ -231,7 +273,7 @@ class MainActivity : AppCompatActivity() {
                 playerView.visibility = View.GONE
                 setImmersiveFullscreen(false)
                 webView.evaluateJavascript(
-                    "document.documentElement.style.background='';document.body.style.background='';",
+                    "document.documentElement.classList.remove('native-player-active');document.body.classList.remove('native-player-active');document.documentElement.style.background='';document.body.style.background='';",
                     null
                 )
             }

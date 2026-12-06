@@ -19,7 +19,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'Início', icon: '⌂' },
-  { id: 'live', label: 'TV ao Vivo', icon: '◉' },
+  { id: 'live', label: 'Ao Vivo', icon: '◉' },
   { id: 'movies', label: 'Filmes', icon: '▶' },
   { id: 'series', label: 'Séries', icon: '▤' },
   { id: 'favorites', label: 'Favoritos', icon: '★' },
@@ -27,6 +27,12 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'epg', label: 'Guia EPG', icon: '☷' },
   { id: 'settings', label: 'Configurações', icon: '⚙' },
 ];
+
+const DESKTOP_PRIMARY_IDS: NavSectionId[] = ['home', 'live', 'movies', 'series', 'epg'];
+const DESKTOP_UTILITY_IDS: NavSectionId[] = ['favorites', 'history', 'settings'];
+const MOBILE_DOCK_IDS: NavSectionId[] = ['home', 'live', 'movies', 'series'];
+
+const NAV_MAP = new Map<NavSectionId, NavItem>(NAV_ITEMS.map((item) => [item.id, item]));
 
 interface SidebarProps {
   activeSection: NavSectionId;
@@ -39,87 +45,136 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectSection,
   connectionStatus = 'disconnected',
 }) => {
+  const desktopPrimary = DESKTOP_PRIMARY_IDS.map((id) => NAV_MAP.get(id)!);
+  const desktopUtilities = DESKTOP_UTILITY_IDS.map((id) => NAV_MAP.get(id)!);
+  const mobileDockItems = MOBILE_DOCK_IDS.map((id) => NAV_MAP.get(id)!);
+  const isLibraryActive = activeSection === 'favorites' || activeSection === 'history';
+
   return (
-    <aside aria-label="Menu principal" className="tv-sidebar">
-      <div style={{ width: '100%' }}>
-        <div className="tv-sidebar-header" style={{ marginBottom: '1.75rem' }}>
-          <BrandLogo size="sm" />
-        </div>
+    <>
+      {/* Floating Translucent Top Bar (Smart TV / Desktop) + Minimal Header (Mobile) */}
+      <header aria-label="Menu principal" className="tv-topbar">
+        <div className="tv-topbar-inner">
+          <div className="tv-topbar-brand">
+            <BrandLogo size="sm" />
+          </div>
 
-        <nav className="tv-sidebar-nav">
-          {NAV_ITEMS.map((item) => {
-            const isActive = item.id === activeSection;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                tabIndex={0}
-                onClick={() => onSelectSection(item.id)}
-                className="tv-focusable"
+          {/* 5 Abas Principais Centralizadas (Desktop / Smart TV) */}
+          <nav aria-label="Navegação principal" className="tv-topbar-nav">
+            {desktopPrimary.map((item) => {
+              const isActive = item.id === activeSection;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  tabIndex={0}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => onSelectSection(item.id)}
+                  className={`tv-focusable tv-topbar-tab${isActive ? ' is-active' : ''}`}
+                >
+                  <span className="tv-topbar-tab-icon" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Atalhos Compactos à Direita (Desktop / Smart TV) */}
+          <div className="tv-topbar-utils-desktop">
+            {desktopUtilities.map((item) => {
+              const isActive = item.id === activeSection;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  tabIndex={0}
+                  title={item.label}
+                  aria-label={item.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => onSelectSection(item.id)}
+                  className={`tv-focusable tv-icon-btn${isActive ? ' is-active' : ''}`}
+                >
+                  <span aria-hidden="true">{item.icon}</span>
+                </button>
+              );
+            })}
+
+            <span
+              className="tv-status-pill"
+              title={connectionStatus === 'connected' ? 'Servidor Conectado' : 'Aguardando Login'}
+              aria-label={connectionStatus === 'connected' ? 'Servidor Conectado' : 'Aguardando Login'}
+            >
+              <span
+                className="tv-status-dot"
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.85rem',
-                  width: '100%',
-                  padding: '0.75em 1em',
-                  borderRadius: 'var(--card-radius)',
-                  border: isActive
-                    ? '1px solid var(--brand-primary)'
-                    : '1px solid transparent',
-                  backgroundColor: isActive
-                    ? 'var(--brand-surface-elevated)'
-                    : 'transparent',
-                  color: isActive
-                    ? 'var(--brand-primary)'
-                    : 'var(--brand-text-primary)',
-                  fontSize: 'var(--text-sm)',
-                  fontWeight: isActive ? 700 : 500,
-                  cursor: 'pointer',
-                  textAlign: 'left',
+                  backgroundColor:
+                    connectionStatus === 'connected'
+                      ? 'var(--brand-success)'
+                      : 'var(--brand-danger)',
                 }}
-              >
-                <span style={{ fontSize: '1.15em', width: '1.3em', textAlign: 'center' }}>
-                  {item.icon}
-                </span>
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+              />
+            </span>
+          </div>
 
-      {/* Indicador discreto de status do provedor Xtream */}
-      <div
-        className="tv-sidebar-status"
-        style={{
-          padding: '0.75rem',
-          borderRadius: 'var(--card-radius)',
-          backgroundColor: 'var(--brand-surface-elevated)',
-          border: '1px solid var(--brand-border)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.6rem',
-          fontSize: 'var(--text-xs)',
-          color: 'var(--brand-text-secondary)',
-        }}
-      >
-        <span
-          style={{
-            width: '10px',
-            height: '10px',
-            borderRadius: '50%',
-            backgroundColor:
-              connectionStatus === 'connected'
-                ? 'var(--brand-success)'
-                : 'var(--brand-danger)',
-          }}
-        />
-        <span>
-          {connectionStatus === 'connected'
-            ? 'Servidor Conectado'
-            : 'Aguardando Login'}
-        </span>
-      </div>
-    </aside>
+          {/* Atalhos Rápidos no Topo (Mobile <= 768px) */}
+          <div className="tv-topbar-utils-mobile">
+            <button
+              type="button"
+              tabIndex={0}
+              aria-label="Guia EPG"
+              aria-current={activeSection === 'epg' ? 'page' : undefined}
+              onClick={() => onSelectSection('epg')}
+              className={`tv-focusable tv-icon-btn${activeSection === 'epg' ? ' is-active' : ''}`}
+            >
+              <span aria-hidden="true">☷</span>
+            </button>
+            <button
+              type="button"
+              tabIndex={0}
+              aria-label="Favoritos e Histórico"
+              aria-current={isLibraryActive ? 'page' : undefined}
+              onClick={() => onSelectSection('favorites')}
+              className={`tv-focusable tv-icon-btn${isLibraryActive ? ' is-active' : ''}`}
+            >
+              <span aria-hidden="true">★</span>
+            </button>
+            <button
+              type="button"
+              tabIndex={0}
+              aria-label="Configurações"
+              aria-current={activeSection === 'settings' ? 'page' : undefined}
+              onClick={() => onSelectSection('settings')}
+              className={`tv-focusable tv-icon-btn${activeSection === 'settings' ? ' is-active' : ''}`}
+            >
+              <span aria-hidden="true">⚙</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Floating Glass Dock na base (Mobile <= 768px) */}
+      <nav aria-label="Navegação rápida" className="mobile-glass-dock">
+        {mobileDockItems.map((item) => {
+          const isActive = item.id === activeSection;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              tabIndex={0}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => onSelectSection(item.id)}
+              className={`tv-focusable mobile-dock-btn${isActive ? ' is-active' : ''}`}
+            >
+              <span className="mobile-dock-icon" aria-hidden="true">
+                {item.icon}
+              </span>
+              <span className="mobile-dock-label">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </>
   );
 };

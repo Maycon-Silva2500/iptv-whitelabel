@@ -30,32 +30,10 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
   };
 
   return (
-    <div
-      style={{
-        width: '100vw',
-        height: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 'var(--safe-area-y) var(--safe-area-x)',
-        background:
-          'radial-gradient(circle at top right, rgba(0,229,255,0.12), transparent 50%), var(--brand-bg)',
-      }}
-    >
+    <div className="login-scroll-container">
       <form
         onSubmit={handleSubmit}
-        className="animate-fade-in"
-        style={{
-          width: 'min(92vw, 560px)',
-          backgroundColor: 'var(--brand-surface)',
-          border: '1px solid var(--brand-border)',
-          borderRadius: 'var(--card-radius)',
-          padding: 'clamp(20px, 2.6vw, 40px)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '1.15rem',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.55)',
-        }}
+        className="login-form-card animate-fade-in"
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.4rem' }}>
           <BrandLogo size="md" />
@@ -82,6 +60,9 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
           <input
             type="url"
             required
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={serverUrl}
             onChange={(e) => setServerUrl(e.target.value)}
             placeholder="http://servidor.exemplo.com:8080"
@@ -96,6 +77,9 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
             type="text"
             required
             autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Seu usuário"
@@ -141,6 +125,7 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
           style={{
             marginTop: '0.5rem',
             padding: '0.9rem 1.25rem',
+            minHeight: '48px',
             borderRadius: 'var(--card-radius)',
             border: 'none',
             backgroundColor: 'var(--brand-primary)',
@@ -159,10 +144,12 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
 };
 
 const inputStyle: React.CSSProperties = {
+  width: '100%',
+  minHeight: '44px',
   padding: '0.75rem 1rem',
   borderRadius: '8px',
   border: '1px solid var(--brand-border)',
   backgroundColor: 'var(--brand-surface-elevated)',
   color: 'var(--brand-text-primary)',
-  fontSize: 'var(--text-sm)',
+  fontSize: 'max(16px, var(--text-sm))',
 };

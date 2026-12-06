@@ -3,7 +3,7 @@ import { DecodedEpgEntry, XtreamCodesClient, XtreamLiveStream } from '@iptv/core
 
 interface EpgScreenProps {
   client: XtreamCodesClient;
-  onPlayChannel: (channel: XtreamLiveStream) => void;
+  onPlayChannel: (channel: XtreamLiveStream, categoryChannels?: XtreamLiveStream[]) => void;
 }
 
 export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) => {
@@ -57,7 +57,9 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', height: '100%' }}>
       <header>
-        <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 800 }}>Guia de Programação (EPG)</h1>
+        <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 800, letterSpacing: '-0.025em' }}>
+          Guia de Programação (EPG)
+        </h1>
         <p style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)' }}>
           Programação oficial obtida via endpoint <code>get_short_epg</code> do servidor Xtream Codes
         </p>
@@ -68,7 +70,7 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
       ) : (
         <div className="epg-split-grid">
           {/* Lista de canais */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '72vh', overflowY: 'auto' }}>
+          <div className="epg-channel-list">
             {channels.map((ch) => {
               const active = selectedChannel?.stream_id === ch.stream_id;
               return (
@@ -78,18 +80,25 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
                   className="tv-focusable"
                   onClick={() => setSelectedChannel(ch)}
                   style={{
-                    padding: '0.7rem 0.9rem',
-                    borderRadius: '8px',
-                    border: active ? '1px solid var(--brand-primary)' : '1px solid var(--brand-border)',
-                    backgroundColor: active ? 'var(--brand-surface-elevated)' : 'var(--brand-surface)',
+                    padding: '0.72rem 0.95rem',
+                    minHeight: '44px',
+                    borderRadius: '10px',
+                    border: active
+                      ? '1px solid var(--brand-primary)'
+                      : '1px solid var(--glass-border, var(--brand-border))',
+                    backgroundColor: active
+                      ? 'rgba(229, 184, 105, 0.14)'
+                      : 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
                     color: active ? 'var(--brand-primary)' : 'var(--brand-text-primary)',
                     textAlign: 'left',
                     fontSize: 'var(--text-xs)',
                     fontWeight: active ? 700 : 500,
                     cursor: 'pointer',
+                    flexShrink: 0,
                   }}
                 >
-                  {ch.num}. {ch.name}
+                  <span style={{ opacity: 0.7, marginRight: '0.4rem' }}>{ch.num}.</span>
+                  {ch.name}
                 </button>
               );
             })}
@@ -97,32 +106,43 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
 
           {/* Grade EPG do canal selecionado */}
           <div
+            className="atelier-glass-card"
             style={{
-              backgroundColor: 'var(--brand-surface)',
-              border: '1px solid var(--brand-border)',
+              backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
+              backdropFilter: 'blur(var(--glass-blur, 18px))',
+              border: '1px solid var(--glass-border, var(--brand-border))',
               borderRadius: 'var(--card-radius)',
-              padding: '1.25rem',
+              padding: '1.35rem',
               display: 'flex',
               flexDirection: 'column',
               gap: '1rem',
             }}
           >
             {selectedChannel && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
-                <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>{selectedChannel.name}</h2>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-primary)', fontWeight: 700 }}>
+                    CANAL #{selectedChannel.num}
+                  </div>
+                  <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 800, letterSpacing: '-0.02em', minWidth: 0 }}>
+                    {selectedChannel.name}
+                  </h2>
+                </div>
                 <button
                   type="button"
                   className="tv-focusable"
-                  onClick={() => onPlayChannel(selectedChannel)}
+                  onClick={() => onPlayChannel(selectedChannel, channels)}
                   style={{
-                    padding: '0.6rem 1.15rem',
-                    borderRadius: '8px',
+                    padding: '0.68rem 1.25rem',
+                    minHeight: '44px',
+                    borderRadius: '999px',
                     border: 'none',
                     backgroundColor: 'var(--brand-primary)',
-                    color: '#05080F',
+                    color: '#07080C',
                     fontWeight: 800,
                     fontSize: 'var(--text-xs)',
                     cursor: 'pointer',
+                    flexShrink: 0,
                   }}
                 >
                   ▶ Assistir Agora
@@ -143,19 +163,23 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
                 <div
                   key={item.id}
                   style={{
-                    padding: '0.85rem 1rem',
-                    borderRadius: '8px',
+                    padding: '0.9rem 1.05rem',
+                    borderRadius: '10px',
                     backgroundColor: item.isLiveNow
-                      ? 'var(--brand-surface-elevated)'
-                      : 'rgba(255,255,255,0.02)',
+                      ? 'rgba(229, 184, 105, 0.1)'
+                      : 'rgba(255, 255, 255, 0.03)',
                     border: item.isLiveNow
-                      ? '1px solid var(--brand-primary)'
-                      : '1px solid var(--brand-border)',
+                      ? '1px solid rgba(229, 184, 105, 0.48)'
+                      : '1px solid var(--glass-border, var(--brand-border))',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                     <span style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
-                      {item.isLiveNow ? '● AGORA: ' : ''}
+                      {item.isLiveNow && (
+                        <span style={{ color: 'var(--brand-primary)', marginRight: '0.35rem' }}>
+                          ● AGORA:
+                        </span>
+                      )}
                       {item.title}
                     </span>
                     <span style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-primary)', fontWeight: 700 }}>
@@ -164,7 +188,7 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
                   </div>
 
                   {item.description && (
-                    <p style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)', marginTop: '0.3rem' }}>
+                    <p style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)', marginTop: '0.35rem', lineHeight: 1.45 }}>
                       {item.description}
                     </p>
                   )}
@@ -172,10 +196,10 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
                   {item.isLiveNow && (
                     <div
                       style={{
-                        marginTop: '0.55rem',
-                        height: '5px',
+                        marginTop: '0.6rem',
+                        height: '4px',
                         borderRadius: '999px',
-                        backgroundColor: 'rgba(255,255,255,0.12)',
+                        backgroundColor: 'rgba(255, 255, 255, 0.14)',
                         overflow: 'hidden',
                       }}
                     >

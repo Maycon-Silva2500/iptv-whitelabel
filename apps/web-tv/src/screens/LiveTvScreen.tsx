@@ -9,10 +9,23 @@ import { ContentCard } from '@iptv/ui';
 interface LiveTvScreenProps {
   client: XtreamCodesClient;
   favoriteIds: Set<string>;
-  onPlayChannel: (channel: XtreamLiveStream) => void;
+  onPlayChannel: (channel: XtreamLiveStream, categoryChannels?: XtreamLiveStream[]) => void;
 }
 
 const PAGE_SIZE = 48;
+const DRAWER_WINDOW = 60;
+
+function sliceChannelWindow(
+  list: XtreamLiveStream[],
+  targetId: number
+): XtreamLiveStream[] {
+  if (list.length <= DRAWER_WINDOW) return list;
+  const idx = list.findIndex((c) => c.stream_id === targetId);
+  if (idx < 0) return list.slice(0, DRAWER_WINDOW);
+  const half = Math.floor(DRAWER_WINDOW / 2);
+  const start = Math.max(0, Math.min(idx - half, list.length - DRAWER_WINDOW));
+  return list.slice(start, start + DRAWER_WINDOW);
+}
 
 export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
   client,
@@ -65,7 +78,9 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 800 }}>TV ao Vivo</h1>
+          <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 800, letterSpacing: '-0.025em' }}>
+            TV ao Vivo
+          </h1>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)' }}>
             {filtered.length} canais disponíveis no servidor Xtream Codes
           </p>
@@ -79,13 +94,12 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
             setVisibleCount(PAGE_SIZE);
           }}
           placeholder="Buscar canal..."
-          className="tv-focusable"
-          style={searchInputStyle}
+          className="tv-focusable screen-search-input"
         />
       </header>
 
       {/* Categorias */}
-      <div style={{ display: 'flex', gap: '0.55rem', overflowX: 'auto', paddingBottom: '0.35rem' }}>
+      <div className="category-pills-row">
         <button
           type="button"
           className="tv-focusable"
@@ -117,18 +131,12 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
       {error && <div style={{ color: '#FCA5A5' }}>{error}</div>}
 
       {!loading && !error && filtered.length === 0 && (
-        <div style={{ color: 'var(--brand-text-secondary)' }}>
+        <div className="atelier-glass-card" style={emptyCardStyle}>
           Nenhum canal encontrado nesta categoria.
         </div>
       )}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(clamp(200px, 16vw, 300px), 1fr))',
-          gap: 'clamp(12px, 1.3vw, 22px)',
-        }}
-      >
+      <div className="content-grid-landscape">
         {visibleItems.map((ch) => (
           <ContentCard
             key={ch.stream_id}
@@ -138,7 +146,7 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
             imageUrl={ch.stream_icon || undefined}
             aspect="landscape"
             isFavorite={favoriteIds.has(`live:${ch.stream_id}`)}
-            onSelect={() => onPlayChannel(ch)}
+            onSelect={() => onPlayChannel(ch, sliceChannelWindow(filtered, ch.stream_id))}
           />
         ))}
       </div>
@@ -157,22 +165,13 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
   );
 };
 
-const searchInputStyle: React.CSSProperties = {
-  padding: '0.65rem 1rem',
-  borderRadius: '8px',
-  border: '1px solid var(--brand-border)',
-  backgroundColor: 'var(--brand-surface)',
-  color: 'var(--brand-text-primary)',
-  fontSize: 'var(--text-sm)',
-  minWidth: 'min(100%, 280px)',
-};
-
 const pillStyle = (active: boolean): React.CSSProperties => ({
-  padding: '0.5rem 0.95rem',
+  padding: '0.55rem 1.05rem',
+  minHeight: '44px',
   borderRadius: '999px',
-  border: active ? '1px solid var(--brand-primary)' : '1px solid var(--brand-border)',
-  backgroundColor: active ? 'var(--brand-primary)' : 'var(--brand-surface)',
-  color: active ? '#05080F' : 'var(--brand-text-primary)',
+  border: active ? '1px solid var(--brand-primary)' : '1px solid var(--glass-border, var(--brand-border))',
+  backgroundColor: active ? 'var(--brand-primary)' : 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
+  color: active ? '#07080C' : 'var(--brand-text-primary)',
   fontWeight: active ? 800 : 500,
   fontSize: 'var(--text-xs)',
   whiteSpace: 'nowrap',
@@ -180,12 +179,22 @@ const pillStyle = (active: boolean): React.CSSProperties => ({
   flexShrink: 0,
 });
 
+const emptyCardStyle: React.CSSProperties = {
+  padding: '1.35rem',
+  borderRadius: 'var(--card-radius)',
+  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
+  border: '1px solid var(--glass-border, var(--brand-border))',
+  color: 'var(--brand-text-secondary)',
+  fontSize: 'var(--text-sm)',
+};
+
 const loadMoreStyle: React.CSSProperties = {
   alignSelf: 'center',
-  padding: '0.75rem 1.5rem',
-  borderRadius: 'var(--card-radius)',
-  border: '1px solid var(--brand-border)',
-  backgroundColor: 'var(--brand-surface-elevated)',
+  padding: '0.75rem 1.6rem',
+  minHeight: '44px',
+  borderRadius: '999px',
+  border: '1px solid var(--glass-border, var(--brand-border))',
+  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.78))',
   color: 'var(--brand-primary)',
   fontWeight: 700,
   fontSize: 'var(--text-sm)',
