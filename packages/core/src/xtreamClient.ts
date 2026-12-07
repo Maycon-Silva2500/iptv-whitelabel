@@ -19,6 +19,17 @@ export interface XtreamClientOptions {
   fetchImpl?: typeof fetch;
 }
 
+interface AndroidNativeHttpBridge {
+  get: (url: string, timeoutMs: number) => string;
+}
+
+interface AndroidNativeHttpEnvelope {
+  ok?: boolean;
+  status?: number;
+  body?: string;
+  error?: string;
+}
+
 export class XtreamCodesClient {
   private readonly baseUrl: string;
   private readonly username: string;
@@ -26,6 +37,7 @@ export class XtreamCodesClient {
   private readonly timeoutMs: number;
   private readonly cache: MemoryCache<unknown>;
   private readonly fetchImpl: typeof fetch;
+  private readonly hasCustomFetch: boolean;
 
   constructor(credentials: XtreamCredentials, options: XtreamClientOptions = {}) {
     this.baseUrl = normalizeServerUrl(credentials.serverUrl);
@@ -38,6 +50,7 @@ export class XtreamCodesClient {
 
     this.timeoutMs = options.timeoutMs ?? 15000;
     this.cache = new MemoryCache(80, options.cacheTtlMs ?? 5 * 60 * 1000);
+    this.hasCustomFetch = Boolean(options.fetchImpl);
     this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
   }
 
@@ -78,11 +91,40 @@ export class XtreamCodesClient {
       }
     }
 
+    const apiUrl = this.buildApiUrl(action, params);
+
+    // No APK Android carregando OTA via HTTPS, usa ponte HTTP nativa livre de CORS
+    if (!this.hasCustomFetch && typeof window !== 'undefined') {
+      const nativeHttp = (
+        window as unknown as { AndroidTvHttp?: AndroidNativeHttpBridge }
+      ).AndroidTvHttp;
+      if (nativeHttp && typeof nativeHttp.get === 'function') {
+        try {
+          const rawEnvelope = nativeHttp.get(apiUrl, this.timeoutMs);
+          const envelope = JSON.parse(rawEnvelope) as AndroidNativeHttpEnvelope;
+          if (!envelope.ok) {
+            throw new Error(
+              envelope.status
+                ? `Servidor retornou HTTP ${envelope.status}`
+                : envelope.error || 'Falha ao consultar servidor Xtream Codes.'
+            );
+          }
+          const data = JSON.parse(envelope.body ?? '') as T;
+          if (useCache) {
+            this.cache.set(cacheKey, data);
+          }
+          return data;
+        } catch (error) {
+          throw new Error(sanitizeErrorMessage(error, 'Falha ao consultar servidor Xtream Codes.'));
+        }
+      }
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
     try {
-      const response = await this.fetchImpl(this.buildApiUrl(action, params), {
+      const response = await this.fetchImpl(apiUrl, {
         method: 'GET',
         signal: controller.signal,
         headers: {

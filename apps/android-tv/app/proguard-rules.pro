@@ -5,3 +5,5 @@
 }
 -keep class br.com.suaempresa.iptv.SecureKeystoreBridge { *; }
 -keep class br.com.suaempresa.iptv.MainActivity$AndroidPlayerBridge { *; }
+-keep class br.com.suaempresa.iptv.MainActivity$AndroidHttpBridge { *; }
+-keep class br.com.suaempresa.iptv.MainActivity$AndroidUpdaterBridge { *; }

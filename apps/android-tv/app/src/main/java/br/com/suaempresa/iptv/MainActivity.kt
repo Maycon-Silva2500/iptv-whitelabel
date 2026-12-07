@@ -1,6 +1,7 @@
 package br.com.suaempresa.iptv
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -9,12 +10,17 @@ import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -30,13 +36,27 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val OTA_URL = "https://maycon-silva2500.github.io/iptv-whitelabel/"
+        private const val LOCAL_ASSET_URL = "file:///android_asset/www/index.html"
+    }
 
     private lateinit var webView: WebView
     private lateinit var playerView: PlayerView
     private lateinit var exoPlayer: ExoPlayer
     private lateinit var trackSelector: DefaultTrackSelector
+
+    private var hasFallenBackToLocal = false
+    private val isDownloadingUpdate = AtomicBoolean(false)
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val progressTicker = object : Runnable {
@@ -134,7 +154,38 @@ class MainActivity : AppCompatActivity() {
         webView.isHorizontalScrollBarEnabled = false
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true &&
+                    !hasFallenBackToLocal &&
+                    request.url.toString().startsWith(OTA_URL)
+                ) {
+                    hasFallenBackToLocal = true
+                    view?.loadUrl(LOCAL_ASSET_URL)
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request?.isForMainFrame == true &&
+                    !hasFallenBackToLocal &&
+                    request.url.toString().startsWith(OTA_URL) &&
+                    (errorResponse?.statusCode ?: 500) >= 400
+                ) {
+                    hasFallenBackToLocal = true
+                    view?.loadUrl(LOCAL_ASSET_URL)
+                }
+            }
+        }
         webView.webChromeClient = WebChromeClient()
         webView.settings.apply {
             javaScriptEnabled = true
@@ -155,9 +206,11 @@ class MainActivity : AppCompatActivity() {
 
         webView.addJavascriptInterface(AndroidPlayerBridge(), "AndroidTvPlayer")
         webView.addJavascriptInterface(SecureKeystoreBridge(this), "AndroidTvBridge")
+        webView.addJavascriptInterface(AndroidHttpBridge(), "AndroidTvHttp")
+        webView.addJavascriptInterface(AndroidUpdaterBridge(), "AndroidTvUpdater")
 
-        // Carrega o bundle compilado de apps/web-tv/dist copiado para app/src/main/assets/www/
-        webView.loadUrl("file:///android_asset/www/index.html")
+        // Carrega UI OTA hospedada (com fallback instantâneo para bundle local em assets/www)
+        webView.loadUrl(OTA_URL)
     }
 
     private fun emitProgressNow() {
@@ -241,7 +294,18 @@ class MainActivity : AppCompatActivity() {
     private fun dispatchPlayerEvent(payload: JSONObject) {
         val script = "window.__onAndroidPlayerEvent && window.__onAndroidPlayerEvent($payload);"
         mainHandler.post {
-            webView.evaluateJavascript(script, null)
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(script, null)
+            }
+        }
+    }
+
+    private fun dispatchUpdateEvent(payload: JSONObject) {
+        val script = "window.__onAndroidUpdateEvent && window.__onAndroidUpdateEvent($payload);"
+        mainHandler.post {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(script, null)
+            }
         }
     }
 
@@ -390,6 +454,176 @@ class MainActivity : AppCompatActivity() {
                     null
                 )
             }
+        }
+    }
+
+    inner class AndroidHttpBridge {
+        @JavascriptInterface
+        fun get(url: String, timeoutMs: Int): String {
+            val trimmed = url.trim()
+            if (!trimmed.startsWith("http://", ignoreCase = true) &&
+                !trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("status", 0)
+                    .put("body", "")
+                    .put("error", "Protocolo HTTP/HTTPS inválido.")
+                    .toString()
+            }
+
+            val safeTimeout = timeoutMs.coerceIn(3000, 30000)
+            var connection: HttpURLConnection? = null
+            return try {
+                connection = (URL(trimmed).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = safeTimeout
+                    readTimeout = safeTimeout
+                    instanceFollowRedirects = true
+                    setRequestProperty("Accept", "application/json")
+                }
+
+                val status = connection.responseCode
+                val ok = status in 200..299
+                val stream = if (ok) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+
+                JSONObject()
+                    .put("ok", ok)
+                    .put("status", status)
+                    .put("body", body)
+                    .put("error", if (ok) "" else "Servidor retornou HTTP $status")
+                    .toString()
+            } catch (_: Exception) {
+                // Nunca expor URL ou credenciais em mensagens de erro
+                JSONObject()
+                    .put("ok", false)
+                    .put("status", 0)
+                    .put("body", "")
+                    .put("error", "Falha na comunicação com o servidor Xtream Codes.")
+                    .toString()
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    inner class AndroidUpdaterBridge {
+        @JavascriptInterface
+        fun getVersionCode(): Int {
+            return try {
+                val info = packageManager.getPackageInfo(packageName, 0)
+                PackageInfoCompat.getLongVersionCode(info).toInt()
+            } catch (_: Exception) {
+                1
+            }
+        }
+
+        @JavascriptInterface
+        fun getVersionName(): String {
+            return try {
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+            } catch (_: Exception) {
+                "1.0.0"
+            }
+        }
+
+        @JavascriptInterface
+        fun downloadAndInstallApk(apkUrl: String) {
+            val trimmed = apkUrl.trim()
+            if (!trimmed.startsWith("https://", ignoreCase = true)) {
+                dispatchUpdateEvent(
+                    JSONObject()
+                        .put("type", "error")
+                        .put("message", "Endereço de atualização inválido.")
+                )
+                return
+            }
+
+            if (!isDownloadingUpdate.compareAndSet(false, true)) {
+                return
+            }
+
+            Thread {
+                var connection: HttpURLConnection? = null
+                try {
+                    dispatchUpdateEvent(JSONObject().put("type", "progress").put("percent", 0))
+
+                    connection = (URL(trimmed).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                        instanceFollowRedirects = true
+                    }
+
+                    val status = connection.responseCode
+                    if (status !in 200..299) {
+                        throw IllegalStateException("HTTP $status")
+                    }
+
+                    val totalBytes = connection.contentLengthLong
+                    val apkFile = File(cacheDir, "vortex-update.apk")
+                    var downloaded = 0L
+                    var lastPercent = 0
+
+                    BufferedInputStream(connection.inputStream).use { input ->
+                        FileOutputStream(apkFile).use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                if (totalBytes > 0) {
+                                    val percent = ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 99)
+                                    if (percent > lastPercent) {
+                                        lastPercent = percent
+                                        dispatchUpdateEvent(
+                                            JSONObject()
+                                                .put("type", "progress")
+                                                .put("percent", percent)
+                                        )
+                                    }
+                                }
+                            }
+                            output.flush()
+                        }
+                    }
+
+                    dispatchUpdateEvent(JSONObject().put("type", "progress").put("percent", 100))
+
+                    mainHandler.post {
+                        try {
+                            val uri = FileProvider.getUriForFile(
+                                this@MainActivity,
+                                "$packageName.fileprovider",
+                                apkFile
+                            )
+                            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(installIntent)
+                            dispatchUpdateEvent(JSONObject().put("type", "ready"))
+                        } catch (_: Exception) {
+                            dispatchUpdateEvent(
+                                JSONObject()
+                                    .put("type", "error")
+                                    .put("message", "Não foi possível abrir o instalador do APK.")
+                            )
+                        }
+                    }
+                } catch (_: Exception) {
+                    dispatchUpdateEvent(
+                        JSONObject()
+                            .put("type", "error")
+                            .put("message", "Falha ao baixar a atualização. Tente novamente.")
+                    )
+                } finally {
+                    connection?.disconnect()
+                    isDownloadingUpdate.set(false)
+                }
+            }.start()
         }
     }
 }

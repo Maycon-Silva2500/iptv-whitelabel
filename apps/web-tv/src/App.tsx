@@ -31,6 +31,31 @@ import { FavoritesScreen, HistoryScreen } from './screens/LibraryScreens';
 import { SettingsScreen } from './screens/SettingsScreen';
 
 const CREDENTIALS_KEY = 'xtream_credentials_v1';
+const REMOTE_VERSION_URL =
+  'https://maycon-silva2500.github.io/iptv-whitelabel/version.json';
+
+interface RemoteApkVersion {
+  versionCode: number;
+  versionName: string;
+  apkUrl: string;
+  notes?: string;
+}
+
+type AndroidUpdateEvent =
+  | { type: 'progress'; percent: number }
+  | { type: 'ready' }
+  | { type: 'error'; message: string };
+
+interface AndroidTvUpdaterBridge {
+  getVersionCode: () => number;
+  getVersionName: () => string;
+  downloadAndInstallApk: (apkUrl: string) => void;
+}
+
+interface AndroidUpdaterWindow extends Window {
+  AndroidTvUpdater?: AndroidTvUpdaterBridge;
+  __onAndroidUpdateEvent?: (payload: AndroidUpdateEvent) => void;
+}
 
 export const App: React.FC = () => {
   const storage = useMemo(() => new SecureStorage(), []);
@@ -51,6 +76,12 @@ export const App: React.FC = () => {
   const [activePlayback, setActivePlayback] = useState<ActivePlaybackItem | null>(null);
   const [quickChannels, setQuickChannels] = useState<XtreamLiveStream[]>([]);
   const screenBackHandlerRef = useRef<(() => boolean) | null>(null);
+
+  const [availableUpdate, setAvailableUpdate] = useState<RemoteApkVersion | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<'idle' | 'downloading' | 'ready' | 'error'>('idle');
+  const [downloadPercent, setDownloadPercent] = useState(0);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const registerBackHandler = useCallback((handler: (() => boolean) | null) => {
     screenBackHandlerRef.current = handler;
@@ -119,6 +150,84 @@ export const App: React.FC = () => {
     },
     [connectWithCredentials, storage]
   );
+
+  // Verifica se há uma versão mais nova do APK no GitHub Pages (apenas no Android nativo)
+  useEffect(() => {
+    const win = window as unknown as AndroidUpdaterWindow;
+    const updater = win.AndroidTvUpdater;
+    if (!updater || typeof updater.getVersionCode !== 'function') return;
+
+    let active = true;
+    const currentVersionCode = Number(updater.getVersionCode()) || 0;
+
+    fetch(REMOTE_VERSION_URL, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: unknown) => {
+        if (!active || !data || typeof data !== 'object') return;
+        const remote = data as Partial<RemoteApkVersion>;
+        if (
+          typeof remote.versionCode === 'number' &&
+          remote.versionCode > currentVersionCode &&
+          typeof remote.versionName === 'string' &&
+          typeof remote.apkUrl === 'string' &&
+          remote.apkUrl.startsWith('https://')
+        ) {
+          setAvailableUpdate({
+            versionCode: remote.versionCode,
+            versionName: remote.versionName,
+            apkUrl: remote.apkUrl,
+            notes: typeof remote.notes === 'string' ? remote.notes : undefined,
+          });
+        }
+      })
+      .catch(() => {
+        // Ignora silenciosamente falhas de rede ao checar atualização
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Escuta eventos de progresso/erro do instalador nativo Android
+  useEffect(() => {
+    const win = window as unknown as AndroidUpdaterWindow;
+    if (!win.AndroidTvUpdater) return;
+
+    const handler = (payload: AndroidUpdateEvent) => {
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.type === 'progress') {
+        const pct = Math.min(100, Math.max(0, Math.round(Number(payload.percent) || 0)));
+        setUpdateStatus('downloading');
+        setDownloadPercent(pct);
+        setUpdateError(null);
+      } else if (payload.type === 'ready') {
+        setUpdateStatus('ready');
+        setDownloadPercent(100);
+        setUpdateError(null);
+      } else if (payload.type === 'error') {
+        setUpdateStatus('error');
+        setUpdateError(payload.message || 'Não foi possível baixar a atualização.');
+      }
+    };
+
+    win.__onAndroidUpdateEvent = handler;
+    return () => {
+      if (win.__onAndroidUpdateEvent === handler) {
+        delete win.__onAndroidUpdateEvent;
+      }
+    };
+  }, []);
+
+  const handleStartApkUpdate = useCallback(() => {
+    if (!availableUpdate) return;
+    const win = window as unknown as AndroidUpdaterWindow;
+    if (!win.AndroidTvUpdater?.downloadAndInstallApk) return;
+    setUpdateStatus('downloading');
+    setDownloadPercent(0);
+    setUpdateError(null);
+    win.AndroidTvUpdater.downloadAndInstallApk(availableUpdate.apkUrl);
+  }, [availableUpdate]);
 
   // Restaura sessão criptografada ao iniciar
   useEffect(() => {
@@ -353,13 +462,147 @@ export const App: React.FC = () => {
     );
   }
 
+  const showUpdateBanner =
+    Boolean(availableUpdate) && !updateDismissed && !showSplash && !activePlayback;
+
+  const updateBanner = showUpdateBanner && availableUpdate ? (
+    <div
+      role="status"
+      aria-live="polite"
+      className="animate-fade-in"
+      style={{
+        position: 'fixed',
+        top: 'calc(0.75rem + env(safe-area-inset-top, 0px))',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 8500,
+        width: 'min(calc(100vw - 2 * var(--safe-area-x, 16px)), 680px)',
+        padding: '0.85rem 1.1rem',
+        borderRadius: '18px',
+        background: 'var(--liquid-glass-bg-strong, rgba(17, 19, 26, 0.9))',
+        backdropFilter: 'var(--liquid-glass-blur, blur(28px) saturate(185%))',
+        border: '1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.22))',
+        boxShadow: 'var(--liquid-glass-shadow, 0 18px 44px rgba(0, 0, 0, 0.55))',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.65rem',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+        }}
+      >
+        <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+          <div style={{ fontSize: 'var(--text-sm)', fontWeight: 800, color: 'var(--brand-primary)' }}>
+            ✦ Nova versão v{availableUpdate.versionName} disponível
+          </div>
+          {availableUpdate.notes && updateStatus === 'idle' && (
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)', marginTop: '0.15rem' }}>
+              {availableUpdate.notes}
+            </div>
+          )}
+          {updateStatus === 'downloading' && (
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-primary)', marginTop: '0.2rem', fontWeight: 600 }}>
+              Baixando atualização... {downloadPercent}%
+            </div>
+          )}
+          {updateStatus === 'ready' && (
+            <div style={{ fontSize: 'var(--text-xs)', color: '#6EE7B7', marginTop: '0.2rem', fontWeight: 600 }}>
+              Download concluído! Confirme a instalação no Android.
+            </div>
+          )}
+          {updateStatus === 'error' && (
+            <div style={{ fontSize: 'var(--text-xs)', color: '#FCA5A5', marginTop: '0.2rem' }}>
+              {updateError || 'Falha ao baixar a atualização.'}
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', flexShrink: 0 }}>
+          {(updateStatus === 'idle' || updateStatus === 'error') && (
+            <button
+              type="button"
+              className="tv-focusable"
+              onClick={handleStartApkUpdate}
+              style={{
+                padding: '0.55rem 1.1rem',
+                minHeight: '44px',
+                borderRadius: '999px',
+                border: 'none',
+                backgroundColor: 'var(--brand-primary)',
+                color: '#07080C',
+                fontWeight: 800,
+                fontSize: 'var(--text-xs)',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {updateStatus === 'error' ? 'Tentar Novamente' : 'Atualizar Agora'}
+            </button>
+          )}
+
+          {updateStatus !== 'downloading' && (
+            <button
+              type="button"
+              className="tv-focusable"
+              onClick={() => setUpdateDismissed(true)}
+              style={{
+                padding: '0.55rem 1rem',
+                minHeight: '44px',
+                borderRadius: '999px',
+                border: '1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.22))',
+                background: 'var(--liquid-glass-bg, rgba(255, 255, 255, 0.08))',
+                color: 'var(--brand-text-primary)',
+                fontWeight: 600,
+                fontSize: 'var(--text-xs)',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {updateStatus === 'ready' ? 'Fechar' : 'Depois'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {updateStatus === 'downloading' && (
+        <div
+          style={{
+            height: '4px',
+            width: '100%',
+            borderRadius: '999px',
+            backgroundColor: 'rgba(255, 255, 255, 0.16)',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              width: `${downloadPercent}%`,
+              height: '100%',
+              backgroundColor: 'var(--brand-primary)',
+              transition: 'width 180ms ease',
+            }}
+          />
+        </div>
+      )}
+    </div>
+  ) : null;
+
   if (!client || !authInfo) {
     return (
-      <LoginPanel
-        isLoading={authLoading}
-        errorMessage={authError}
-        onSubmit={handleLoginSubmit}
-      />
+      <>
+        {updateBanner}
+        <LoginPanel
+          isLoading={authLoading}
+          errorMessage={authError}
+          onSubmit={handleLoginSubmit}
+        />
+      </>
     );
   }
 
@@ -371,6 +614,7 @@ export const App: React.FC = () => {
 
   return (
     <>
+      {updateBanner}
       <TvShell
         activeSection={activeSection}
         onSelectSection={setActiveSection}
