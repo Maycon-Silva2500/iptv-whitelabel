@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -57,3 +60,17 @@ jobs:
           name: VortexStream-Android-APK
           path: VortexStream-Android-Mobile-TV.apk
           retention-days: 30
+
+      - name: Publish direct APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0-latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" VortexStream-Android-Mobile-TV.apk --clobber
+          else
+            gh release create "$TAG" VortexStream-Android-Mobile-TV.apk \
+              --title "VORTEX STREAM — Android (Celular + TV)" \
+              --notes "Download direto do APK oficial do VORTEX STREAM para Celular Android, TCL Android TV, Google TV e Amazon Fire TV." \
+              --latest
+          fi
