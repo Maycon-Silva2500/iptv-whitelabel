@@ -70,7 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   tabIndex={0}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => onSelectSection(item.id)}
-                  className={`tv-focusable tv-topbar-tab${isActive ? ' is-active' : ''}`}
+                  className={`tv-focusable tv-topbar-tab${isActive ? ' is-active liquid-tab-active' : ''}`}
                 >
                   <span className="tv-topbar-tab-icon" aria-hidden="true">
                     {item.icon}
@@ -94,7 +94,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   aria-label={item.label}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => onSelectSection(item.id)}
-                  className={`tv-focusable tv-icon-btn${isActive ? ' is-active' : ''}`}
+                  className={`tv-focusable tv-icon-btn${isActive ? ' is-active liquid-tab-active' : ''}`}
                 >
                   <span aria-hidden="true">{item.icon}</span>
                 </button>
@@ -126,7 +126,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-label="Guia EPG"
               aria-current={activeSection === 'epg' ? 'page' : undefined}
               onClick={() => onSelectSection('epg')}
-              className={`tv-focusable tv-icon-btn${activeSection === 'epg' ? ' is-active' : ''}`}
+              className={`tv-focusable tv-icon-btn${activeSection === 'epg' ? ' is-active liquid-tab-active' : ''}`}
             >
               <span aria-hidden="true">☷</span>
             </button>
@@ -136,7 +136,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-label="Favoritos e Histórico"
               aria-current={isLibraryActive ? 'page' : undefined}
               onClick={() => onSelectSection('favorites')}
-              className={`tv-focusable tv-icon-btn${isLibraryActive ? ' is-active' : ''}`}
+              className={`tv-focusable tv-icon-btn${isLibraryActive ? ' is-active liquid-tab-active' : ''}`}
             >
               <span aria-hidden="true">★</span>
             </button>
@@ -146,7 +146,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-label="Configurações"
               aria-current={activeSection === 'settings' ? 'page' : undefined}
               onClick={() => onSelectSection('settings')}
-              className={`tv-focusable tv-icon-btn${activeSection === 'settings' ? ' is-active' : ''}`}
+              className={`tv-focusable tv-icon-btn${activeSection === 'settings' ? ' is-active liquid-tab-active' : ''}`}
             >
               <span aria-hidden="true">⚙</span>
             </button>
@@ -165,7 +165,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               tabIndex={0}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectSection(item.id)}
-              className={`tv-focusable mobile-dock-btn${isActive ? ' is-active' : ''}`}
+              className={`tv-focusable mobile-dock-btn${isActive ? ' is-active liquid-tab-active' : ''}`}
             >
               <span className="mobile-dock-icon" aria-hidden="true">
                 {item.icon}

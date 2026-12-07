@@ -546,11 +546,11 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
               overflowY: 'auto',
               WebkitOverflowScrolling: 'touch',
               padding: '1.15rem',
-              borderRadius: 'var(--card-radius)',
-              backgroundColor: 'var(--glass-bg-strong, rgba(17, 19, 26, 0.94))',
-              backdropFilter: 'blur(var(--glass-blur, 22px))',
-              border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.12))',
-              boxShadow: '0 20px 48px rgba(0, 0, 0, 0.7)',
+              borderRadius: '20px',
+              background: 'var(--liquid-glass-bg-strong, rgba(17, 19, 26, 0.92))',
+              backdropFilter: 'var(--liquid-glass-blur, blur(28px) saturate(185%))',
+              border: '1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.22))',
+              boxShadow: 'var(--liquid-glass-shadow, 0 20px 48px rgba(0, 0, 0, 0.7))',
               display: 'flex',
               flexDirection: 'column',
               gap: '1rem',
@@ -690,7 +690,7 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
           </div>
         )}
 
-        {/* Cápsula OSD Inferior (Smoked-Glass) */}
+        {/* Cápsula OSD Inferior (Apple Liquid Glass) */}
         <div
           data-player-control="true"
           className="atelier-capsule-osd"
@@ -699,11 +699,11 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
             flexDirection: 'column',
             gap: '0.65rem',
             padding: '0.85rem 1.15rem',
-            borderRadius: '20px',
-            backgroundColor: 'var(--glass-bg-strong, rgba(17, 19, 26, 0.84))',
-            backdropFilter: 'blur(var(--glass-blur, 20px))',
-            border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.1))',
-            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55)',
+            borderRadius: '22px',
+            background: 'var(--liquid-glass-bg-strong, rgba(17, 19, 26, 0.84))',
+            backdropFilter: 'var(--liquid-glass-blur, blur(28px) saturate(185%))',
+            border: '1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.22))',
+            boxShadow: 'var(--liquid-glass-shadow, 0 16px 40px rgba(0, 0, 0, 0.55))',
           }}
         >
           {!item.source.isLive && (
@@ -992,9 +992,10 @@ const secondaryBtnStyle: React.CSSProperties = {
   padding: '0.6rem 0.95rem',
   minHeight: '44px',
   borderRadius: '999px',
-  border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.12))',
-  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.78))',
-  backdropFilter: 'blur(var(--glass-blur, 16px))',
+  border: '1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.22))',
+  background: 'var(--liquid-glass-bg-strong, rgba(17, 19, 26, 0.78))',
+  backdropFilter: 'var(--liquid-glass-blur, blur(24px) saturate(180%))',
+  boxShadow: 'var(--liquid-glass-highlight, inset 0 1px 0 rgba(255, 255, 255, 0.3))',
   color: 'var(--brand-text-primary)',
   fontWeight: 600,
   fontSize: 'var(--text-xs)',

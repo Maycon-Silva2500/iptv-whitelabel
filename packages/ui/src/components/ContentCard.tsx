@@ -35,14 +35,15 @@ export const ContentCard: React.FC<ContentCardProps> = ({
         display: 'flex',
         flexDirection: 'column',
         backgroundColor: 'var(--brand-surface)',
-        border: '1px solid rgba(255, 255, 255, 0.06)',
+        border: '1px solid rgba(255, 255, 255, 0.14)',
         borderRadius: 'var(--card-radius)',
         overflow: 'hidden',
         cursor: 'pointer',
         textAlign: 'left',
         width: '100%',
         minWidth: 0,
-        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
+        boxShadow:
+          '0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
       }}
     >
       <div

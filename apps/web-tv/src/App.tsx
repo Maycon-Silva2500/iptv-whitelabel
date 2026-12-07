@@ -378,6 +378,7 @@ export const App: React.FC = () => {
       >
         {activeSection === 'home' && (
           <HomeScreen
+            client={client}
             authInfo={authInfo}
             serverOrigin={client.getServerOrigin()}
             history={history}
@@ -385,6 +386,8 @@ export const App: React.FC = () => {
             onNavigate={setActiveSection}
             onResumeItem={handleResumeHistoryItem}
             onPlayFavorite={handlePlayFavorite}
+            onPlayChannel={handlePlayChannel}
+            onPlayMovie={handlePlayMovie}
           />
         )}
 

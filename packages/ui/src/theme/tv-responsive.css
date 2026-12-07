@@ -15,11 +15,17 @@
   --brand-success: #10B981;
   --brand-font-sans: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', Roboto, sans-serif;
 
-  /* Tokens de Glassmorphism Atelier Cinema */
+  /* Tokens Apple Liquid Glass (visionOS / iOS 26) */
   --glass-bg: rgba(17, 19, 26, 0.78);
   --glass-bg-strong: rgba(17, 19, 26, 0.92);
   --glass-blur: 18px;
   --glass-border: rgba(255, 255, 255, 0.1);
+  --liquid-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%);
+  --liquid-glass-bg-strong: linear-gradient(135deg, rgba(28, 32, 44, 0.78) 0%, rgba(14, 16, 24, 0.68) 100%);
+  --liquid-glass-border: rgba(255, 255, 255, 0.22);
+  --liquid-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  --liquid-glass-shadow: 0 18px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  --liquid-glass-blur: blur(28px) saturate(185%);
 
   /* Safe Area (Overscan em TVs + Notch/Gesture Bar em celulares) */
   --safe-area-x: clamp(16px, 3.5vw, 72px);
@@ -95,18 +101,19 @@ body.native-player-active .tv-shell {
   padding: calc(var(--safe-area-y) * 0.65) var(--safe-area-x) 0.5rem;
 }
 
-.tv-topbar-inner {
+.tv-topbar-inner,
+.mobile-top-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.55rem 1rem;
+  padding: 0.5rem 0.95rem;
   border-radius: 999px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  background: var(--liquid-glass-bg-strong);
+  backdrop-filter: var(--liquid-glass-blur);
+  -webkit-backdrop-filter: var(--liquid-glass-blur);
+  border: 1px solid var(--liquid-glass-border);
+  box-shadow: var(--liquid-glass-shadow);
 }
 
 .tv-topbar-brand {
@@ -146,10 +153,12 @@ body.native-player-active .tv-shell {
   background: rgba(255, 255, 255, 0.05);
 }
 
-.tv-topbar-tab.is-active {
-  color: var(--brand-primary);
-  background: rgba(229, 184, 105, 0.13);
-  border-color: rgba(229, 184, 105, 0.32);
+.tv-topbar-tab.is-active,
+.liquid-tab-active {
+  color: var(--brand-primary) !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, rgba(229, 184, 105, 0.18) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+  box-shadow: var(--liquid-glass-highlight), 0 8px 20px rgba(0, 0, 0, 0.32);
   font-weight: 700;
 }
 
@@ -193,8 +202,9 @@ body.native-player-active .tv-shell {
 
 .tv-icon-btn.is-active {
   color: var(--brand-primary);
-  background: rgba(229, 184, 105, 0.14);
-  border-color: rgba(229, 184, 105, 0.35);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, rgba(229, 184, 105, 0.18) 100%);
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: var(--liquid-glass-highlight);
 }
 
 .tv-status-pill {
@@ -232,37 +242,86 @@ body.native-player-active .tv-shell {
   padding-right: var(--safe-area-x);
 }
 
-/* Superfícies & Blocos Atelier Cinema */
+/* Dual Hero Showcase (Live EPG à esquerda + 5 Lançamentos à direita) */
+.home-dual-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: clamp(14px, 1.5vw, 24px);
+  align-items: stretch;
+}
+
+.liquid-hero-panel {
+  position: relative;
+  min-height: clamp(270px, 38vh, 430px);
+  border-radius: clamp(18px, 1.5vw, 28px);
+  overflow: hidden;
+  background: var(--liquid-glass-bg-strong);
+  backdrop-filter: var(--liquid-glass-blur);
+  -webkit-backdrop-filter: var(--liquid-glass-blur);
+  border: 1px solid var(--liquid-glass-border);
+  box-shadow: var(--liquid-glass-shadow);
+}
+
+.release-carousel-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.release-carousel-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.32);
+  cursor: pointer;
+  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 200ms ease,
+              box-shadow 200ms ease;
+}
+
+.release-carousel-dot.is-active {
+  width: 24px;
+  border-color: rgba(255, 255, 255, 0.4);
+  background: var(--brand-primary);
+  box-shadow: 0 0 12px rgba(229, 184, 105, 0.55);
+}
+
+/* Superfícies & Blocos Liquid Glass / Atelier Cinema */
 .atelier-hero {
   position: relative;
   min-height: clamp(240px, 46vh, 520px);
   border-radius: calc(var(--card-radius) + 4px);
   overflow: hidden;
-  border: 1px solid var(--glass-border);
-  background: linear-gradient(135deg, rgba(229, 184, 105, 0.12) 0%, var(--brand-surface) 55%, var(--brand-bg) 100%);
+  border: 1px solid var(--liquid-glass-border);
+  background: var(--liquid-glass-bg-strong);
+  backdrop-filter: var(--liquid-glass-blur);
+  -webkit-backdrop-filter: var(--liquid-glass-blur);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   padding: clamp(20px, 3vw, 44px);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--liquid-glass-shadow);
 }
 
 .atelier-glass-card {
-  background: var(--glass-bg);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  border: 1px solid var(--glass-border);
+  background: var(--liquid-glass-bg-strong);
+  backdrop-filter: var(--liquid-glass-blur);
+  -webkit-backdrop-filter: var(--liquid-glass-blur);
+  border: 1px solid var(--liquid-glass-border);
   border-radius: var(--card-radius);
+  box-shadow: var(--liquid-glass-shadow);
 }
 
 .atelier-capsule-osd {
-  background: rgba(12, 14, 20, 0.82);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--glass-border);
-  border-radius: 18px;
+  background: var(--liquid-glass-bg-strong);
+  backdrop-filter: var(--liquid-glass-blur);
+  -webkit-backdrop-filter: var(--liquid-glass-blur);
+  border: 1px solid var(--liquid-glass-border);
+  border-radius: 22px;
   padding: clamp(10px, 1.2vw, 16px) clamp(12px, 1.5vw, 20px);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--liquid-glass-shadow);
 }
 
 .atelier-channel-drawer {
@@ -271,16 +330,28 @@ body.native-player-active .tv-shell {
   right: max(var(--safe-area-x), env(safe-area-inset-right, 0px));
   bottom: calc(var(--safe-area-y) + env(safe-area-inset-bottom, 0px));
   width: min(88vw, 360px);
-  background: rgba(11, 13, 19, 0.92);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1px solid var(--glass-border);
-  border-radius: 16px;
+  background: var(--liquid-glass-bg-strong);
+  backdrop-filter: var(--liquid-glass-blur);
+  -webkit-backdrop-filter: var(--liquid-glass-blur);
+  border: 1px solid var(--liquid-glass-border);
+  border-radius: 20px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   z-index: 30;
-  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--liquid-glass-shadow);
+}
+
+.atelier-card {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 220ms ease,
+              border-color 220ms ease;
+}
+
+.atelier-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
 }
 
 .atelier-card-img {
@@ -462,7 +533,7 @@ body.native-player-active .tv-shell {
     display: flex;
   }
 
-  /* Floating Glass Dock na base */
+  /* Floating Glass Dock na base (Apple Liquid Glass) */
   .mobile-glass-dock {
     display: flex;
     align-items: center;
@@ -475,11 +546,11 @@ body.native-player-active .tv-shell {
     width: min(calc(100% - 24px), 420px);
     padding: 0.35rem;
     border-radius: 999px;
-    background: rgba(17, 19, 26, 0.86);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
-    border: 1px solid var(--glass-border);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    background: var(--liquid-glass-bg-strong);
+    backdrop-filter: var(--liquid-glass-blur);
+    -webkit-backdrop-filter: var(--liquid-glass-blur);
+    border: 1px solid var(--liquid-glass-border);
+    box-shadow: var(--liquid-glass-shadow);
     z-index: 100;
   }
 
@@ -501,8 +572,9 @@ body.native-player-active .tv-shell {
   }
 
   .mobile-dock-btn.is-active {
-    background: rgba(229, 184, 105, 0.16);
-    border-color: rgba(229, 184, 105, 0.35);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(229, 184, 105, 0.18) 100%);
+    border-color: rgba(255, 255, 255, 0.32);
+    box-shadow: var(--liquid-glass-highlight);
     color: var(--brand-primary);
     font-weight: 700;
   }
@@ -526,6 +598,15 @@ body.native-player-active .tv-shell {
              max(0.85rem, env(safe-area-inset-right, 0px))
              calc(92px + env(safe-area-inset-bottom, 0px))
              max(0.85rem, env(safe-area-inset-left, 0px));
+  }
+
+  .home-dual-hero {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .liquid-hero-panel {
+    min-height: 240px;
   }
 
   .atelier-hero {
