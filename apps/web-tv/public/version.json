@@ -1,6 +1,8 @@
 {
-  "versionCode": 4,
-  "versionName": "1.2.1",
-  "apkUrl": "https://github.com/Maycon-Silva2500/iptv-whitelabel/releases/latest/download/VortexStream-Android-Mobile-TV.apk",
-  "notes": "Novo ícone Crystal Liquid Glass para celular e banner widescreen para Android TV / TCL, além de correções nas abas mobile e setas do player."
+  "versionCode": 5,
+  "versionName": "1.3.0",
+  "apkUrl": "https://github.com/Maycon-Silva2500/iptv-whitelabel/releases/latest/download/VortexStream-Mobile.apk",
+  "tvApkUrl": "https://github.com/Maycon-Silva2500/iptv-whitelabel/releases/latest/download/VortexStream-TV.apk",
+  "mobileApkUrl": "https://github.com/Maycon-Silva2500/iptv-whitelabel/releases/latest/download/VortexStream-Mobile.apk",
+  "notes": "Versões dedicadas e separadas para Smart TV (60 FPS ultraleve) e Celular (Crystal Liquid Glass + rotação automática no player)."
 }

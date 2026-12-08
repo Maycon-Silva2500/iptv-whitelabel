@@ -41,6 +41,8 @@ interface RemoteApkVersion {
   versionCode: number;
   versionName: string;
   apkUrl: string;
+  tvApkUrl?: string;
+  mobileApkUrl?: string;
   notes?: string;
 }
 
@@ -52,6 +54,7 @@ type AndroidUpdateEvent =
 interface AndroidTvUpdaterBridge {
   getVersionCode: () => number;
   getVersionName: () => string;
+  getDeviceMode?: () => string;
   downloadAndInstallApk: (apkUrl: string) => void;
 }
 
@@ -173,17 +176,25 @@ export const App: React.FC = () => {
       .then((data: unknown) => {
         if (!active || !data || typeof data !== 'object') return;
         const remote = data as Partial<RemoteApkVersion>;
+        const nativeMode = updater.getDeviceMode?.();
+        const chosenUrl =
+          nativeMode === 'tv'
+            ? (remote.tvApkUrl || remote.apkUrl)
+            : nativeMode === 'mobile'
+              ? (remote.mobileApkUrl || remote.apkUrl)
+              : remote.apkUrl;
+
         if (
           typeof remote.versionCode === 'number' &&
           remote.versionCode > currentVersionCode &&
           typeof remote.versionName === 'string' &&
-          typeof remote.apkUrl === 'string' &&
-          remote.apkUrl.startsWith('https://')
+          typeof chosenUrl === 'string' &&
+          chosenUrl.startsWith('https://')
         ) {
           setAvailableUpdate({
             versionCode: remote.versionCode,
             versionName: remote.versionName,
-            apkUrl: remote.apkUrl,
+            apkUrl: chosenUrl,
             notes: typeof remote.notes === 'string' ? remote.notes : undefined,
           });
         }

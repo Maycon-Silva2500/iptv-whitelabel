@@ -46,6 +46,63 @@
   --focus-outline-width: clamp(2.5px, 0.2vw, 4.5px);
 }
 
+/* =====================================================================
+   MODOS DEDICADOS POR DISPOSITIVO (data-device="tv" vs data-device="mobile")
+   ===================================================================== */
+
+/* Modo Dedicado TV (VortexStream-TV.apk / Tizen / webOS):
+   Zero backdrop-filter na GPU da TV = 60 FPS liso mantendo visual vidro cristalino */
+:root[data-device="tv"] {
+  --liquid-glass-blur: none;
+  --liquid-glass-bg-strong: linear-gradient(155deg, rgba(30, 44, 88, 0.92) 0%, rgba(12, 20, 48, 0.94) 100%);
+}
+
+:root[data-device="tv"][data-theme="light"] {
+  --liquid-glass-bg-strong: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(232, 240, 255, 0.94) 100%);
+}
+
+:root[data-device="tv"] .mobile-glass-dock,
+:root[data-device="tv"] .tv-topbar-utils-mobile {
+  display: none !important;
+}
+
+/* Modo Dedicado Celular (VortexStream-Mobile.apk):
+   Crystal Liquid Glass completo na GPU do celular + dock fixo mesmo em paisagem */
+:root[data-device="mobile"] {
+  --liquid-glass-blur: blur(14px) saturate(165%);
+}
+
+:root[data-device="mobile"] .tv-topbar-nav,
+:root[data-device="mobile"] .tv-topbar-utils-desktop {
+  display: none !important;
+}
+
+:root[data-device="mobile"] .tv-topbar-utils-mobile {
+  display: flex !important;
+}
+
+:root[data-device="mobile"] .mobile-glass-dock {
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.15rem;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  width: min(calc(100vw - 16px), 460px);
+  max-width: calc(100% - 16px);
+  padding: 0.3rem;
+  border-radius: 26px;
+  background: var(--liquid-glass-bg-strong);
+  backdrop-filter: var(--liquid-glass-blur);
+  -webkit-backdrop-filter: var(--liquid-glass-blur);
+  border: 1px solid var(--liquid-glass-border);
+  box-shadow: var(--liquid-glass-shadow);
+  overflow: hidden;
+  z-index: 100;
+}
+
 /* Ajuste automático proporcional para TODAS as TVs (960x540 DPR=2, 720p, 1080p, 1440p, 4K UHD) */
 @media (min-width: 769px) {
   html {

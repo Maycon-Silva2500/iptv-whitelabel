@@ -3,6 +3,7 @@ import { BrandConfig, DEFAULT_BRAND_CONFIG } from '../../../../config/brand.conf
 import './tv-responsive.css';
 
 export type ColorMode = 'dark' | 'light';
+export type DeviceMode = 'tv' | 'mobile';
 
 export type UiScaleMode = 'compact' | 'normal' | 'large';
 export type OverscanLevel = 0 | 3 | 5;
@@ -63,6 +64,7 @@ const UI_SCALE_FACTOR: Record<UiScaleMode, string> = {
 
 export interface BrandThemeContextValue {
   brand: BrandConfig;
+  deviceMode: DeviceMode;
   colorMode: ColorMode;
   setColorMode: (mode: ColorMode) => void;
   toggleColorMode: () => void;
@@ -119,11 +121,35 @@ function readInitialOverscan(): OverscanLevel {
   }
 }
 
+function detectDeviceMode(): DeviceMode {
+  if (typeof window === 'undefined') return 'tv';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const explicit = params.get('device');
+    if (explicit === 'tv' || explicit === 'mobile') return explicit;
+
+    const w = window as unknown as {
+      AndroidTvUpdater?: { getDeviceMode?: () => string };
+      webapis?: unknown;
+      webOS?: unknown;
+    };
+    const nativeMode = w.AndroidTvUpdater?.getDeviceMode?.();
+    if (nativeMode === 'tv' || nativeMode === 'mobile') return nativeMode;
+
+    if (w.webapis || w.webOS) return 'tv';
+    if (window.innerWidth <= 768) return 'mobile';
+  } catch {
+    // fallback seguro
+  }
+  return 'tv';
+}
+
 export const ThemeProvider: React.FC<{
   initialBrand?: BrandConfig;
   children: React.ReactNode;
 }> = ({ initialBrand = DEFAULT_BRAND_CONFIG, children }) => {
   const [brand, setBrand] = useState<BrandConfig>(initialBrand);
+  const [deviceMode] = useState<DeviceMode>(() => detectDeviceMode());
   const [colorMode, setColorModeState] = useState<ColorMode>(() => readInitialColorMode());
   const [backgroundTheme, setBackgroundThemeState] = useState<BackgroundThemeId>(() =>
     readInitialBgTheme()
@@ -188,6 +214,7 @@ export const ThemeProvider: React.FC<{
 
     root.dataset.theme = colorMode;
     root.dataset.bg = backgroundTheme;
+    root.dataset.device = deviceMode;
 
     root.style.setProperty('--tv-ui-scale', UI_SCALE_FACTOR[uiScale]);
     root.style.setProperty('--tv-overscan-x', overscanPercent === 0 ? '1vw' : `${overscanPercent}vw`);
@@ -216,7 +243,7 @@ export const ThemeProvider: React.FC<{
       root.style.setProperty('--brand-text-secondary', palette.textSecondary);
       root.style.setProperty('--brand-border', palette.borderSubtle);
     }
-  }, [brand, colorMode, backgroundTheme, uiScale, overscanPercent]);
+  }, [brand, deviceMode, colorMode, backgroundTheme, uiScale, overscanPercent]);
 
   const updateBrand = useCallback((partial: Partial<BrandConfig>) => {
     setBrand((prev) => ({ ...prev, ...partial }));
@@ -241,6 +268,7 @@ export const ThemeProvider: React.FC<{
     <ThemeContext.Provider
       value={{
         brand,
+        deviceMode,
         colorMode,
         setColorMode,
         toggleColorMode,

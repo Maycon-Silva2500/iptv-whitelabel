@@ -11,8 +11,27 @@ android {
         applicationId = "br.com.suaempresa.iptv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "device"
+    productFlavors {
+        create("tv") {
+            dimension = "device"
+            applicationIdSuffix = ".tv"
+            resValue("string", "app_name", "VORTEX STREAM TV")
+            buildConfigField("String", "DEVICE_MODE", "\"tv\"")
+        }
+        create("mobile") {
+            dimension = "device"
+            resValue("string", "app_name", "VORTEX STREAM")
+            buildConfigField("String", "DEVICE_MODE", "\"mobile\"")
+        }
     }
 
     buildTypes {

@@ -2,6 +2,7 @@ package br.com.suaempresa.iptv
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -46,8 +47,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val OTA_URL = "https://maycon-silva2500.github.io/iptv-whitelabel/"
-        private const val LOCAL_ASSET_URL = "file:///android_asset/www/index.html"
+        private val OTA_URL = "https://maycon-silva2500.github.io/iptv-whitelabel/?device=${BuildConfig.DEVICE_MODE}"
+        private val LOCAL_ASSET_URL = "file:///android_asset/www/index.html?device=${BuildConfig.DEVICE_MODE}"
     }
 
     private lateinit var webView: WebView
@@ -367,6 +368,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun load(url: String, _title: String, isLive: Boolean, startPositionMs: Long) {
             mainHandler.post {
+                if (BuildConfig.DEVICE_MODE == "mobile") {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
                 setImmersiveFullscreen(true)
                 playerView.visibility = View.VISIBLE
                 webView.evaluateJavascript(
@@ -450,6 +454,9 @@ class MainActivity : AppCompatActivity() {
                 exoPlayer.clearMediaItems()
                 playerView.visibility = View.GONE
                 setImmersiveFullscreen(false)
+                if (BuildConfig.DEVICE_MODE == "mobile") {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
                 webView.evaluateJavascript(
                     "document.documentElement.classList.remove('native-player-active');document.body.classList.remove('native-player-active');document.documentElement.style.background='';document.body.style.background='';",
                     null
@@ -528,6 +535,9 @@ class MainActivity : AppCompatActivity() {
                 "1.0.0"
             }
         }
+
+        @JavascriptInterface
+        fun getDeviceMode(): String = BuildConfig.DEVICE_MODE
 
         @JavascriptInterface
         fun downloadAndInstallApk(apkUrl: String) {
