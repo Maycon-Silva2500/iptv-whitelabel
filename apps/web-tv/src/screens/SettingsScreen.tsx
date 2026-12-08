@@ -63,6 +63,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setColorMode,
     backgroundTheme,
     setBackgroundTheme,
+    uiScale,
+    setUiScale,
+    overscanPercent,
+    setOverscanPercent,
     updatePalette,
     resetBrand,
   } = useBrandTheme();
@@ -251,6 +255,57 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     }}
                   />
                   {theme.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Ajuste de Tela da TV (Escala + Margem de Bordas / Overscan) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)' }}>
+            Ajuste de Tela (TVs 32" a 85" • 720p a 4K)
+          </span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+            {(
+              [
+                ['compact', 'Escala Compacta (90%)'],
+                ['normal', 'Escala Padrão (100%)'],
+                ['large', 'Escala Grande (112%)'],
+              ] as const
+            ).map(([id, label]) => {
+              const active = uiScale === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="tv-focusable"
+                  onClick={() => setUiScale(id)}
+                  style={modeBtnStyle(active)}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+            {(
+              [
+                [0, 'Margem 0% (Tela Cheia)'],
+                [3, 'Margem 3% (Padrão TV)'],
+                [5, 'Margem 5% (TV Antiga)'],
+              ] as const
+            ).map(([lvl, label]) => {
+              const active = overscanPercent === lvl;
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  className="tv-focusable"
+                  onClick={() => setOverscanPercent(lvl)}
+                  style={modeBtnStyle(active)}
+                >
+                  {label}
                 </button>
               );
             })}

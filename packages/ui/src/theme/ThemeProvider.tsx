@@ -4,6 +4,9 @@ import './tv-responsive.css';
 
 export type ColorMode = 'dark' | 'light';
 
+export type UiScaleMode = 'compact' | 'normal' | 'large';
+export type OverscanLevel = 0 | 3 | 5;
+
 export type BackgroundThemeId = 'safira' | 'obsidiana' | 'esmeralda' | 'carmesim' | 'titanio';
 
 export interface BackgroundThemeOption {
@@ -49,6 +52,14 @@ export const BACKGROUND_THEMES: BackgroundThemeOption[] = [
 const VALID_BG_IDS = new Set<BackgroundThemeId>(BACKGROUND_THEMES.map((t) => t.id));
 const COLOR_MODE_STORAGE_KEY = 'vortex_color_mode_v1';
 const BG_THEME_STORAGE_KEY = 'vortex_bg_theme_v1';
+const UI_SCALE_STORAGE_KEY = 'vortex_ui_scale_v1';
+const OVERSCAN_STORAGE_KEY = 'vortex_overscan_v1';
+
+const UI_SCALE_FACTOR: Record<UiScaleMode, string> = {
+  compact: '0.88',
+  normal: '1',
+  large: '1.12',
+};
 
 export interface BrandThemeContextValue {
   brand: BrandConfig;
@@ -57,6 +68,10 @@ export interface BrandThemeContextValue {
   toggleColorMode: () => void;
   backgroundTheme: BackgroundThemeId;
   setBackgroundTheme: (id: BackgroundThemeId) => void;
+  uiScale: UiScaleMode;
+  setUiScale: (scale: UiScaleMode) => void;
+  overscanPercent: OverscanLevel;
+  setOverscanPercent: (level: OverscanLevel) => void;
   updateBrand: (partial: Partial<BrandConfig>) => void;
   updatePalette: (partialPalette: Partial<BrandConfig['palette']>) => void;
   resetBrand: () => void;
@@ -84,6 +99,26 @@ function readInitialBgTheme(): BackgroundThemeId {
   }
 }
 
+function readInitialUiScale(): UiScaleMode {
+  if (typeof window === 'undefined') return 'normal';
+  try {
+    const saved = window.localStorage.getItem(UI_SCALE_STORAGE_KEY);
+    return saved === 'compact' || saved === 'large' ? saved : 'normal';
+  } catch {
+    return 'normal';
+  }
+}
+
+function readInitialOverscan(): OverscanLevel {
+  if (typeof window === 'undefined') return 3;
+  try {
+    const saved = Number(window.localStorage.getItem(OVERSCAN_STORAGE_KEY));
+    return saved === 0 || saved === 5 ? saved : 3;
+  } catch {
+    return 3;
+  }
+}
+
 export const ThemeProvider: React.FC<{
   initialBrand?: BrandConfig;
   children: React.ReactNode;
@@ -92,6 +127,10 @@ export const ThemeProvider: React.FC<{
   const [colorMode, setColorModeState] = useState<ColorMode>(() => readInitialColorMode());
   const [backgroundTheme, setBackgroundThemeState] = useState<BackgroundThemeId>(() =>
     readInitialBgTheme()
+  );
+  const [uiScale, setUiScaleState] = useState<UiScaleMode>(() => readInitialUiScale());
+  const [overscanPercent, setOverscanPercentState] = useState<OverscanLevel>(() =>
+    readInitialOverscan()
   );
 
   const setColorMode = useCallback((mode: ColorMode) => {
@@ -121,12 +160,38 @@ export const ThemeProvider: React.FC<{
     }
   }, []);
 
+  const setUiScale = useCallback((scale: UiScaleMode) => {
+    setUiScaleState(scale);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(UI_SCALE_STORAGE_KEY, scale);
+      } catch {
+        // ignora modo privado/quota
+      }
+    }
+  }, []);
+
+  const setOverscanPercent = useCallback((level: OverscanLevel) => {
+    setOverscanPercentState(level);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(OVERSCAN_STORAGE_KEY, String(level));
+      } catch {
+        // ignora modo privado/quota
+      }
+    }
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     const { palette, typography } = brand;
 
     root.dataset.theme = colorMode;
     root.dataset.bg = backgroundTheme;
+
+    root.style.setProperty('--tv-ui-scale', UI_SCALE_FACTOR[uiScale]);
+    root.style.setProperty('--tv-overscan-x', overscanPercent === 0 ? '1vw' : `${overscanPercent}vw`);
+    root.style.setProperty('--tv-overscan-y', overscanPercent === 0 ? '1vh' : `${overscanPercent}vh`);
 
     root.style.setProperty('--brand-primary', palette.primary);
     root.style.setProperty('--brand-primary-hover', palette.primaryHover);
@@ -151,7 +216,7 @@ export const ThemeProvider: React.FC<{
       root.style.setProperty('--brand-text-secondary', palette.textSecondary);
       root.style.setProperty('--brand-border', palette.borderSubtle);
     }
-  }, [brand, colorMode, backgroundTheme]);
+  }, [brand, colorMode, backgroundTheme, uiScale, overscanPercent]);
 
   const updateBrand = useCallback((partial: Partial<BrandConfig>) => {
     setBrand((prev) => ({ ...prev, ...partial }));
@@ -168,7 +233,9 @@ export const ThemeProvider: React.FC<{
     setBrand(initialBrand);
     setColorMode('dark');
     setBackgroundTheme('safira');
-  }, [initialBrand, setColorMode, setBackgroundTheme]);
+    setUiScale('normal');
+    setOverscanPercent(3);
+  }, [initialBrand, setColorMode, setBackgroundTheme, setUiScale, setOverscanPercent]);
 
   return (
     <ThemeContext.Provider
@@ -179,6 +246,10 @@ export const ThemeProvider: React.FC<{
         toggleColorMode,
         backgroundTheme,
         setBackgroundTheme,
+        uiScale,
+        setUiScale,
+        overscanPercent,
+        setOverscanPercent,
         updateBrand,
         updatePalette,
         resetBrand,
