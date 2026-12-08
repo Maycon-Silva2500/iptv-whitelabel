@@ -1,0 +1,53 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Fundo Safira & Violeta Liquid Glass para tela inicial da Android TV / TCL -->
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="320"
+                android:endY="180"
+                android:type="linear">
+                <item android:color="#2E236C" android:offset="0.0" />
+                <item android:color="#0B1334" android:offset="0.52" />
+                <item android:color="#1D4ED8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Cartão central em vidro cristalino -->
+    <path
+        android:fillColor="#24FFFFFF"
+        android:strokeColor="#7AFFFFFF"
+        android:strokeWidth="1.6"
+        android:pathData="M34,26 L286,26 C294.8,26 302,33.2 302,42 L302,138 C302,146.8 294.8,154 286,154 L34,154 C25.2,154 18,146.8 18,138 L18,42 C18,33.2 25.2,26 34,26 Z" />
+    <!-- Brilho especular superior -->
+    <path
+        android:strokeColor="#B8FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M48,30 L272,30" />
+
+    <!-- Ícone Prisma Editorial Liquid Glass centralizado -->
+    <path
+        android:fillColor="#26FFFFFF"
+        android:strokeColor="#99FFFFFF"
+        android:strokeWidth="1.6"
+        android:pathData="M126,46 L194,46 C201.7,46 208,52.3 208,60 L208,120 C208,127.7 201.7,134 194,134 L126,134 C118.3,134 112,127.7 112,120 L112,60 C112,52.3 118.3,46 126,46 Z" />
+    <path
+        android:fillColor="#2CE5B869"
+        android:strokeColor="#F7DFA6"
+        android:strokeWidth="2.4"
+        android:pathData="M160,54 L196,90 L160,126 L124,90 Z" />
+    <path
+        android:fillColor="#F7DFA6"
+        android:pathData="M150,74 L179,90 L150,106 Z" />
+    <path
+        android:fillColor="#3307080C"
+        android:pathData="M150,74 L164.5,90 L150,106 Z" />
+</vector>
