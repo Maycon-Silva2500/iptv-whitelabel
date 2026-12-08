@@ -274,6 +274,47 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
     [handleTogglePlay, onClose, revealOsd]
   );
 
+  // Acorda o OSD e trata setas do controle remoto quando o OSD estiver oculto
+  useEffect(() => {
+    const handleRemoteArrows = (event: KeyboardEvent) => {
+      const key = event.key;
+      const code = event.keyCode;
+      const isLeft = key === 'ArrowLeft' || code === 37;
+      const isRight = key === 'ArrowRight' || code === 39;
+      const isUp = key === 'ArrowUp' || code === 38;
+      const isDown = key === 'ArrowDown' || code === 40;
+      const isOk = key === 'Enter' || key === 'NumpadEnter' || code === 13;
+
+      if (!isLeft && !isRight && !isUp && !isDown && !isOk) return;
+
+      if (!osdVisible) {
+        event.preventDefault();
+        event.stopPropagation();
+        revealOsd();
+
+        if (!item.source.isLive && (isLeft || isRight)) {
+          adapterRef.current?.seekRelative(isRight ? 15 : -15);
+        }
+
+        window.requestAnimationFrame(() => {
+          const target =
+            overlayRef.current?.querySelector<HTMLElement>(
+              !item.source.isLive ? 'input[type="range"].tv-focusable' : 'button.tv-focusable'
+            ) ?? overlayRef.current?.querySelector<HTMLElement>('.tv-focusable');
+          target?.focus({ preventScroll: true });
+        });
+        return;
+      }
+
+      if (!showChannelDrawer && !showTracksPanel && !isScrubbingRef.current) {
+        revealOsd();
+      }
+    };
+
+    window.addEventListener('keydown', handleRemoteArrows, true);
+    return () => window.removeEventListener('keydown', handleRemoteArrows, true);
+  }, [osdVisible, item.source.isLive, revealOsd, showChannelDrawer, showTracksPanel]);
+
   useDpadNavigation({
     enabled: true,
     containerRef: overlayRef,
