@@ -55,6 +55,22 @@ function matchesSports(text?: string | null): boolean {
   return SPORTS_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
+function pickTopNewestMovies(movies: XtreamVodStream[], count = 5): XtreamVodStream[] {
+  const top: XtreamVodStream[] = [];
+  for (let i = 0; i < movies.length; i += 1) {
+    const m = movies[i];
+    const added = Number(m.added || 0);
+    if (top.length < count) {
+      top.push(m);
+      top.sort((a, b) => Number(b.added || 0) - Number(a.added || 0));
+    } else if (added > Number(top[top.length - 1].added || 0)) {
+      top[top.length - 1] = m;
+      top.sort((a, b) => Number(b.added || 0) - Number(a.added || 0));
+    }
+  }
+  return top;
+}
+
 function contentTypeLabel(type: 'live' | 'movie' | 'series'): string {
   if (type === 'live') return 'AO VIVO';
   if (type === 'movie') return 'FILME';
@@ -82,7 +98,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [liveChannels, setLiveChannels] = useState<XtreamLiveStream[]>([]);
   const [epgRows, setEpgRows] = useState<LiveEpgRow[]>([]);
   const [activeEpgIdx, setActiveEpgIdx] = useState(0);
-  const [epgPaused, setEpgPaused] = useState(false);
   const [loadingEpg, setLoadingEpg] = useState(true);
 
   const [sportsRows, setSportsRows] = useState<LiveEpgRow[]>([]);
@@ -153,7 +168,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           (ch) => sportsCatIds.has(String(ch.category_id ?? '')) || matchesSports(ch.name)
         );
         const isSports = sportsMatches.length > 0;
-        const targetSports = (isSports ? sportsMatches : allowedStreams).slice(0, 10);
+        const targetSports = (isSports ? sportsMatches : allowedStreams).slice(0, 6);
 
         const sportEpgRows = await Promise.all(
           targetSports.map(async (channel): Promise<LiveEpgRow> => {
@@ -214,8 +229,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             )
           : safeMovies;
 
-        const sorted = [...allowedMovies].sort((a, b) => Number(b.added || 0) - Number(a.added || 0));
-        setLatestMovies(sorted.slice(0, 5));
+        setLatestMovies(pickTopNewestMovies(allowedMovies, 5));
         setActiveSlide(0);
       })
       .catch(() => {
@@ -230,16 +244,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     };
   }, [client, parentalEnabled]);
 
-  // Auto-ciclo dos canais no preview EPG a cada 8 segundos (pausa quando o usuário interage)
-  useEffect(() => {
-    if (epgRows.length <= 1 || epgPaused) return;
-    const timer = window.setInterval(() => {
-      setActiveEpgIdx((prev) => (prev + 1) % epgRows.length);
-    }, 8000);
-    return () => window.clearInterval(timer);
-  }, [epgRows.length, epgPaused]);
-
-  // Auto-rotação dos 5 Filmes Lançamentos a cada 4.5 segundos
+  // Auto-rotação dos 5 Filmes Lançamentos a cada 4.5 segundos (sem reiniciar o preview HLS)
   useEffect(() => {
     if (latestMovies.length <= 1 || carouselPaused) return;
     const timer = window.setInterval(() => {
@@ -344,11 +349,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     type="button"
                     className="tv-focusable"
                     onFocus={() => {
-                      setEpgPaused(true);
                       setActiveEpgIdx(idx);
                     }}
                     onClick={() => {
-                      setEpgPaused(true);
                       if (isSelected) {
                         onPlayChannel(channel, liveChannels);
                       } else {

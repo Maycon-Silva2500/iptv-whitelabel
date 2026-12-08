@@ -12,7 +12,7 @@ interface LivePreviewVideoProps {
   onExpandFullscreen: () => void;
 }
 
-export const LivePreviewVideo: React.FC<LivePreviewVideoProps> = ({
+export const LivePreviewVideo: React.FC<LivePreviewVideoProps> = React.memo(({
   streamUrl,
   title,
   subtitle,
@@ -44,13 +44,15 @@ export const LivePreviewVideo: React.FC<LivePreviewVideoProps> = ({
     videoEl.muted = muted;
 
     const unsubscribe = adapter.subscribe((snap) => {
-      if (snap.status === 'playing') {
-        setStatus('playing');
-      } else if (snap.status === 'error') {
-        setStatus('error');
-      } else if (snap.status === 'loading' || snap.status === 'buffering') {
-        setStatus('loading');
-      }
+      const nextStatus: 'idle' | 'loading' | 'playing' | 'error' =
+        snap.status === 'playing'
+          ? 'playing'
+          : snap.status === 'error'
+            ? 'error'
+            : snap.status === 'loading' || snap.status === 'buffering'
+              ? 'loading'
+              : 'idle';
+      setStatus((prev) => (prev === nextStatus ? prev : nextStatus));
     });
 
     setStatus('loading');
@@ -66,7 +68,7 @@ export const LivePreviewVideo: React.FC<LivePreviewVideoProps> = ({
       adapter.destroy();
       adapterRef.current = null;
     };
-  }, [canInlineVideo, streamUrl, title, poster]);
+  }, [canInlineVideo, streamUrl]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -252,7 +254,7 @@ export const LivePreviewVideo: React.FC<LivePreviewVideoProps> = ({
       </div>
     </div>
   );
-};
+});
 
 const previewGlassBtnStyle: React.CSSProperties = {
   minWidth: '44px',
