@@ -149,6 +149,7 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     private fun initWebView() {
         webView.setBackgroundColor(Color.TRANSPARENT)
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         webView.overScrollMode = View.OVER_SCROLL_NEVER
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false

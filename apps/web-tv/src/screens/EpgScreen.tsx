@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { DecodedEpgEntry, XtreamCodesClient, XtreamLiveStream } from '@iptv/core';
+import { LivePreviewVideo } from '../components/LivePreviewVideo';
 
 interface EpgScreenProps {
   client: XtreamCodesClient;
@@ -96,8 +97,8 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
                       ? '1px solid var(--brand-primary)'
                       : '1px solid var(--glass-border, var(--brand-border))',
                     backgroundColor: active
-                      ? 'rgba(229, 184, 105, 0.14)'
-                      : 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
+                      ? 'rgba(229, 184, 105, 0.16)'
+                      : 'var(--brand-surface)',
                     color: active ? 'var(--brand-primary)' : 'var(--brand-text-primary)',
                     textAlign: 'left',
                     fontSize: 'var(--text-xs)',
@@ -119,46 +120,56 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
           <div
             className="atelier-glass-card"
             style={{
-              backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
-              backdropFilter: 'blur(var(--glass-blur, 18px))',
-              border: '1px solid var(--glass-border, var(--brand-border))',
-              borderRadius: 'var(--card-radius)',
-              padding: '1.35rem',
+              padding: '1.25rem',
               display: 'flex',
               flexDirection: 'column',
               gap: '1rem',
             }}
           >
             {selectedChannel && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-primary)', fontWeight: 700 }}>
-                    CANAL #{selectedChannel.num}
+              <>
+                <LivePreviewVideo
+                  streamUrl={client.buildLiveStreamUrl(selectedChannel.stream_id, 'm3u8')}
+                  title={selectedChannel.name || 'Canal ao Vivo'}
+                  subtitle={
+                    epgEntries.find((e) => e.isLiveNow)?.title ||
+                    epgEntries[0]?.title ||
+                    (selectedChannel.num != null ? `Canal #${selectedChannel.num}` : 'TV ao Vivo')
+                  }
+                  poster={selectedChannel.stream_icon || undefined}
+                  onExpandFullscreen={() => onPlayChannel(selectedChannel, channels)}
+                />
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-primary)', fontWeight: 700 }}>
+                      {selectedChannel.num != null ? `CANAL #${selectedChannel.num}` : 'CANAL AO VIVO'}
+                    </div>
+                    <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 800, letterSpacing: '-0.02em', minWidth: 0 }}>
+                      {selectedChannel.name || 'Canal sem nome'}
+                    </h2>
                   </div>
-                  <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 800, letterSpacing: '-0.02em', minWidth: 0 }}>
-                    {selectedChannel.name}
-                  </h2>
+                  <button
+                    type="button"
+                    className="tv-focusable"
+                    onClick={() => onPlayChannel(selectedChannel, channels)}
+                    style={{
+                      padding: '0.68rem 1.25rem',
+                      minHeight: '44px',
+                      borderRadius: '999px',
+                      border: 'none',
+                      backgroundColor: 'var(--brand-primary)',
+                      color: '#07080C',
+                      fontWeight: 800,
+                      fontSize: 'var(--text-xs)',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    ▶ Assistir em Tela Cheia
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="tv-focusable"
-                  onClick={() => onPlayChannel(selectedChannel, channels)}
-                  style={{
-                    padding: '0.68rem 1.25rem',
-                    minHeight: '44px',
-                    borderRadius: '999px',
-                    border: 'none',
-                    backgroundColor: 'var(--brand-primary)',
-                    color: '#07080C',
-                    fontWeight: 800,
-                    fontSize: 'var(--text-xs)',
-                    cursor: 'pointer',
-                    flexShrink: 0,
-                  }}
-                >
-                  ▶ Assistir Agora
-                </button>
-              </div>
+              </>
             )}
 
             {loadingEpg && <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando grade EPG...</div>}
@@ -177,8 +188,8 @@ export const EpgScreen: React.FC<EpgScreenProps> = ({ client, onPlayChannel }) =
                     padding: '0.9rem 1.05rem',
                     borderRadius: '10px',
                     backgroundColor: item.isLiveNow
-                      ? 'rgba(229, 184, 105, 0.1)'
-                      : 'rgba(255, 255, 255, 0.03)',
+                      ? 'rgba(229, 184, 105, 0.12)'
+                      : 'var(--brand-surface-elevated)',
                     border: item.isLiveNow
                       ? '1px solid rgba(229, 184, 105, 0.48)'
                       : '1px solid var(--glass-border, var(--brand-border))',

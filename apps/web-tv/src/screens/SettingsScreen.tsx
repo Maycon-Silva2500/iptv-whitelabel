@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { XtreamAuthResponse } from '@iptv/core';
+import { ParentalControlStore, XtreamAuthResponse } from '@iptv/core';
 import { detectRuntimePlatform } from '@iptv/player-engine';
-import { useBrandTheme } from '@iptv/ui';
+import { BACKGROUND_THEMES, useBrandTheme } from '@iptv/ui';
 
 interface SettingsScreenProps {
   authInfo: XtreamAuthResponse;
   serverOrigin: string;
   viewportInfo: string;
+  parentalStore: ParentalControlStore;
+  parentalEnabled: boolean;
+  onParentalChange: () => void;
   onReplaySplash: () => void;
   onClearCache: () => void;
   onLogout: () => void;
@@ -47,14 +50,34 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   authInfo,
   serverOrigin,
   viewportInfo,
+  parentalStore,
+  parentalEnabled,
+  onParentalChange,
   onReplaySplash,
   onClearCache,
   onLogout,
 }) => {
-  const { brand, updateBrand, updatePalette, resetBrand } = useBrandTheme();
+  const {
+    brand,
+    colorMode,
+    setColorMode,
+    backgroundTheme,
+    setBackgroundTheme,
+    updatePalette,
+    resetBrand,
+  } = useBrandTheme();
   const [cacheCleared, setCacheCleared] = useState(false);
   const cacheTimerRef = useRef<number | null>(null);
   const platform = detectRuntimePlatform();
+
+  // Estado do Controle dos Pais
+  const [pinInput, setPinInput] = useState('');
+  const [disablePinInput, setDisablePinInput] = useState('');
+  const [showDisablePrompt, setShowDisablePrompt] = useState(false);
+  const [parentalFeedback, setParentalFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [savingPin, setSavingPin] = useState(false);
+
+  const hasPin = parentalStore.hasPin();
 
   useEffect(() => {
     return () => {
@@ -82,6 +105,63 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     cacheTimerRef.current = window.setTimeout(() => setCacheCleared(false), 2500);
   };
 
+  const handleSavePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinInput.length !== 4) {
+      setParentalFeedback({ type: 'err', text: 'Digite um PIN numérico de 4 dígitos.' });
+      return;
+    }
+    setSavingPin(true);
+    setParentalFeedback(null);
+    try {
+      await parentalStore.setPin(pinInput);
+      setPinInput('');
+      setShowDisablePrompt(false);
+      onParentalChange();
+      setParentalFeedback({ type: 'ok', text: 'PIN salvo e proteção +18 ativada com sucesso.' });
+    } catch (err) {
+      setParentalFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Não foi possível salvar o PIN.',
+      });
+    } finally {
+      setSavingPin(false);
+    }
+  };
+
+  const handleToggleParental = () => {
+    setParentalFeedback(null);
+    if (parentalEnabled) {
+      setShowDisablePrompt(true);
+      setDisablePinInput('');
+    } else if (hasPin) {
+      parentalStore.setEnabled(true);
+      onParentalChange();
+      setParentalFeedback({ type: 'ok', text: 'Controle dos Pais reativado.' });
+    } else {
+      setParentalFeedback({ type: 'err', text: 'Defina um PIN de 4 dígitos abaixo para ativar.' });
+    }
+  };
+
+  const handleConfirmDisable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (disablePinInput.length !== 4) {
+      setParentalFeedback({ type: 'err', text: 'Digite o PIN atual de 4 dígitos para desativar.' });
+      return;
+    }
+    const valid = await parentalStore.verifyPin(disablePinInput);
+    if (!valid) {
+      setParentalFeedback({ type: 'err', text: 'PIN incorreto. A proteção permanece ativa.' });
+      setDisablePinInput('');
+      return;
+    }
+    parentalStore.setEnabled(false);
+    setDisablePinInput('');
+    setShowDisablePrompt(false);
+    onParentalChange();
+    setParentalFeedback({ type: 'ok', text: 'Controle dos Pais desativado.' });
+  };
+
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
       <header>
@@ -93,33 +173,91 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </p>
       </header>
 
-      {/* Card 1: Identidade Visual White-Label */}
+      {/* Card 1: Aparência Liquid Glass */}
       <section className="atelier-glass-card" style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <h2 style={cardTitleStyle}>Identidade Visual White-Label</h2>
-          <span style={subtleBadgeStyle}>Sem Rebuild</span>
+          <h2 style={cardTitleStyle}>Aparência Liquid Glass</h2>
+          <span style={subtleBadgeStyle}>{colorMode === 'dark' ? 'Modo Escuro' : 'Modo Claro'}</span>
         </div>
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)' }}>
-          Nome do Aplicativo
-          <input
-            type="text"
-            value={brand.appName}
-            onChange={(e) => updateBrand({ appName: e.target.value })}
-            className="tv-focusable"
-            style={{
-              width: 'min(100%, 420px)',
-              minHeight: '44px',
-              padding: '0.65rem 1rem',
-              borderRadius: '10px',
-              border: '1px solid var(--glass-border, var(--brand-border))',
-              backgroundColor: 'rgba(7, 8, 12, 0.55)',
-              color: 'var(--brand-text-primary)',
-              fontSize: 'max(16px, var(--text-sm))',
-            }}
-          />
-        </label>
+        {/* Toggle Modo Escuro / Modo Claro */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)' }}>
+            Tema do Sistema
+          </span>
+          <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="tv-focusable"
+              onClick={() => setColorMode('dark')}
+              style={modeBtnStyle(colorMode === 'dark')}
+            >
+              🌙 Modo Escuro
+            </button>
+            <button
+              type="button"
+              className="tv-focusable"
+              onClick={() => setColorMode('light')}
+              style={modeBtnStyle(colorMode === 'light')}
+            >
+              ☀️ Modo Claro
+            </button>
+          </div>
+        </div>
 
+        {/* 5 Temas de Fundo (Liquid Glass) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)' }}>
+            Cor do Fundo (Liquid Glass)
+          </span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem' }}>
+            {BACKGROUND_THEMES.map((theme) => {
+              const active = backgroundTheme === theme.id;
+              const swatchBg = colorMode === 'light' ? theme.previewLight : theme.previewDark;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  className="tv-focusable"
+                  aria-pressed={active}
+                  onClick={() => setBackgroundTheme(theme.id)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.6rem',
+                    padding: '0.55rem 0.95rem 0.55rem 0.6rem',
+                    minHeight: '44px',
+                    borderRadius: '999px',
+                    border: active
+                      ? '2px solid var(--brand-primary)'
+                      : '1px solid var(--brand-border)',
+                    boxShadow: active ? '0 0 0 2px rgba(229, 184, 105, 0.28)' : 'none',
+                    backgroundColor: active ? 'var(--brand-surface-elevated)' : 'var(--brand-surface)',
+                    color: 'var(--brand-text-primary)',
+                    fontWeight: active ? 800 : 600,
+                    fontSize: 'var(--text-xs)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '999px',
+                      background: swatchBg,
+                      border: '1px solid rgba(255, 255, 255, 0.35)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  {theme.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 4 Presets de Cor */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
           <span style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)' }}>
             Paleta de Destaque
@@ -149,8 +287,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     borderRadius: '999px',
                     border: active
                       ? `1.5px solid ${preset.primary}`
-                      : '1px solid var(--glass-border, var(--brand-border))',
-                    backgroundColor: active ? 'rgba(255, 255, 255, 0.1)' : 'rgba(7, 8, 12, 0.45)',
+                      : '1px solid var(--brand-border)',
+                    backgroundColor: active ? 'var(--brand-surface-elevated)' : 'var(--brand-surface)',
                     color: 'var(--brand-text-primary)',
                     fontWeight: active ? 800 : 600,
                     fontSize: 'var(--text-xs)',
@@ -188,7 +326,113 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </div>
       </section>
 
-      {/* Card 2: Conta Xtream Codes */}
+      {/* Card 2: Controle dos Pais (Pastas Adultas +18) */}
+      <section className="atelier-glass-card" style={cardStyle}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <h2 style={cardTitleStyle}>Controle dos Pais (Pastas Adultas +18)</h2>
+          <span style={parentalEnabled ? securityBadgeStyle : subtleBadgeStyle}>
+            {parentalEnabled ? 'Ativado 🔒' : 'Desativado'}
+          </span>
+        </div>
+
+        <p style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)', lineHeight: 1.5 }}>
+          Bloqueia automaticamente categorias adultas (+18 / XXX) na TV ao Vivo, Filmes e Séries, exigindo um PIN de 4 dígitos para abrir.
+        </p>
+
+        <form onSubmit={handleSavePin} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'center' }}>
+          <input
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={4}
+            autoComplete="off"
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            placeholder={hasPin ? 'Novo PIN (4 dígitos)' : 'Criar PIN (4 dígitos)'}
+            aria-label="PIN de 4 dígitos para Controle dos Pais"
+            className="tv-focusable"
+            style={pinInputStyle}
+          />
+          <button
+            type="submit"
+            disabled={savingPin || pinInput.length < 4}
+            className="tv-focusable"
+            style={{
+              ...primaryPillBtnStyle,
+              opacity: pinInput.length < 4 ? 0.6 : 1,
+            }}
+          >
+            {hasPin ? 'Alterar PIN' : 'Criar PIN & Ativar'}
+          </button>
+
+          {hasPin && (
+            <button
+              type="button"
+              className="tv-focusable"
+              onClick={handleToggleParental}
+              style={secondaryBtnStyle}
+            >
+              {parentalEnabled ? 'Desativar Proteção' : 'Ativar Proteção'}
+            </button>
+          )}
+        </form>
+
+        {showDisablePrompt && (
+          <form
+            onSubmit={handleConfirmDisable}
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '0.65rem',
+              alignItems: 'center',
+              padding: '0.85rem',
+              borderRadius: '12px',
+              backgroundColor: 'var(--brand-surface-elevated)',
+              border: '1px solid var(--brand-border)',
+            }}
+          >
+            <input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={4}
+              autoComplete="off"
+              value={disablePinInput}
+              onChange={(e) => setDisablePinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="PIN atual (4 dígitos)"
+              aria-label="Digite o PIN atual para desativar"
+              className="tv-focusable"
+              style={pinInputStyle}
+            />
+            <button type="submit" className="tv-focusable" style={primaryPillBtnStyle}>
+              Confirmar Desativação
+            </button>
+            <button
+              type="button"
+              className="tv-focusable"
+              onClick={() => setShowDisablePrompt(false)}
+              style={secondaryBtnStyle}
+            >
+              Cancelar
+            </button>
+          </form>
+        )}
+
+        {parentalFeedback && (
+          <div
+            role="status"
+            style={{
+              fontSize: 'var(--text-xs)',
+              fontWeight: 600,
+              color: parentalFeedback.type === 'ok' ? 'var(--brand-success)' : 'var(--brand-danger)',
+            }}
+          >
+            {parentalFeedback.text}
+          </div>
+        )}
+      </section>
+
+      {/* Card 3: Conta Xtream Codes */}
       <section className="atelier-glass-card" style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
           <h2 style={cardTitleStyle}>Conta Xtream Codes</h2>
@@ -225,7 +469,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </div>
       </section>
 
-      {/* Card 3: Sistema & Memória */}
+      {/* Card 4: Sistema & Memória */}
       <section className="atelier-glass-card" style={cardStyle}>
         <h2 style={cardTitleStyle}>Sistema & Memória</h2>
         <p style={{ fontSize: 'var(--text-xs)', color: 'var(--brand-text-secondary)', lineHeight: 1.5 }}>
@@ -249,7 +493,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               ...secondaryBtnStyle,
               borderColor: 'rgba(239, 68, 68, 0.5)',
               backgroundColor: 'rgba(239, 68, 68, 0.14)',
-              color: '#FCA5A5',
+              color: 'var(--brand-danger)',
             }}
           >
             Desconectar & Apagar Credenciais
@@ -261,10 +505,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 };
 
 const cardStyle: React.CSSProperties = {
-  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
-  backdropFilter: 'blur(var(--glass-blur, 18px))',
-  border: '1px solid var(--glass-border, var(--brand-border))',
-  borderRadius: 'var(--card-radius)',
   padding: 'clamp(1.15rem, 2vw, 1.65rem)',
   display: 'flex',
   flexDirection: 'column',
@@ -275,13 +515,14 @@ const cardTitleStyle: React.CSSProperties = {
   fontSize: 'var(--text-lg)',
   fontWeight: 800,
   letterSpacing: '-0.02em',
+  color: 'var(--brand-text-primary)',
 };
 
 const subtleBadgeStyle: React.CSSProperties = {
   padding: '0.25rem 0.7rem',
   borderRadius: '999px',
-  backgroundColor: 'rgba(255, 255, 255, 0.06)',
-  border: '1px solid var(--glass-border, var(--brand-border))',
+  backgroundColor: 'var(--brand-surface-elevated)',
+  border: '1px solid var(--brand-border)',
   color: 'var(--brand-text-secondary)',
   fontSize: 'var(--text-xs)',
   fontWeight: 600,
@@ -292,16 +533,53 @@ const securityBadgeStyle: React.CSSProperties = {
   borderRadius: '999px',
   backgroundColor: 'rgba(16, 185, 129, 0.14)',
   border: '1px solid rgba(16, 185, 129, 0.42)',
-  color: '#6EE7B7',
+  color: 'var(--brand-success)',
   fontSize: 'var(--text-xs)',
   fontWeight: 700,
 };
 
+const modeBtnStyle = (active: boolean): React.CSSProperties => ({
+  padding: '0.68rem 1.2rem',
+  minHeight: '44px',
+  borderRadius: '999px',
+  border: active ? '1.5px solid var(--brand-primary)' : '1px solid var(--brand-border)',
+  backgroundColor: active ? 'var(--brand-primary)' : 'var(--brand-surface-elevated)',
+  color: active ? '#07080C' : 'var(--brand-text-primary)',
+  fontWeight: active ? 800 : 600,
+  fontSize: 'var(--text-xs)',
+  cursor: 'pointer',
+});
+
+const pinInputStyle: React.CSSProperties = {
+  width: 'min(100%, 210px)',
+  minHeight: '44px',
+  padding: '0.6rem 0.95rem',
+  borderRadius: '12px',
+  border: '1px solid var(--brand-border)',
+  backgroundColor: 'var(--brand-surface-elevated)',
+  color: 'var(--brand-text-primary)',
+  fontSize: 'max(16px, var(--text-sm))',
+  letterSpacing: '0.25em',
+};
+
+const primaryPillBtnStyle: React.CSSProperties = {
+  padding: '0.68rem 1.25rem',
+  minHeight: '44px',
+  borderRadius: '999px',
+  border: 'none',
+  backgroundColor: 'var(--brand-primary)',
+  color: '#07080C',
+  fontWeight: 800,
+  fontSize: 'var(--text-xs)',
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+};
+
 const infoTileStyle: React.CSSProperties = {
   padding: '0.8rem 0.95rem',
-  borderRadius: '10px',
-  backgroundColor: 'rgba(7, 8, 12, 0.45)',
-  border: '1px solid var(--glass-border, var(--brand-border))',
+  borderRadius: '12px',
+  backgroundColor: 'var(--brand-surface-elevated)',
+  border: '1px solid var(--brand-border)',
   display: 'flex',
   flexDirection: 'column',
   gap: '0.25rem',
@@ -326,10 +604,11 @@ const secondaryBtnStyle: React.CSSProperties = {
   padding: '0.68rem 1.2rem',
   minHeight: '44px',
   borderRadius: '999px',
-  border: '1px solid var(--glass-border, var(--brand-border))',
-  backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  border: '1px solid var(--brand-border)',
+  backgroundColor: 'var(--brand-surface-elevated)',
   color: 'var(--brand-text-primary)',
   fontWeight: 600,
   fontSize: 'var(--text-xs)',
   cursor: 'pointer',
+  whiteSpace: 'nowrap',
 };

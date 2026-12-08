@@ -25,9 +25,6 @@ const LibrarySegmentedSwitcher: React.FC<LibrarySwitcherProps> = ({
         gap: '0.35rem',
         padding: '0.3rem',
         borderRadius: '999px',
-        backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.78))',
-        border: '1px solid var(--glass-border, var(--brand-border))',
-        backdropFilter: 'blur(var(--glass-blur, 18px))',
       }}
     >
       <button
@@ -194,8 +191,4 @@ const switcherTabStyle = (active: boolean): React.CSSProperties => ({
 
 const emptyStateStyle: React.CSSProperties = {
   padding: '1.5rem',
-  borderRadius: 'var(--card-radius)',
-  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
-  border: '1px solid var(--glass-border, var(--brand-border))',
-  backdropFilter: 'blur(var(--glass-blur, 18px))',
 };

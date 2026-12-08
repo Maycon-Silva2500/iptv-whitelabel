@@ -15,17 +15,17 @@
   --brand-success: #10B981;
   --brand-font-sans: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', Roboto, sans-serif;
 
-  /* Tokens Apple Liquid Glass (visionOS / iOS 26) */
-  --glass-bg: rgba(17, 19, 26, 0.78);
-  --glass-bg-strong: rgba(17, 19, 26, 0.92);
-  --glass-blur: 18px;
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --liquid-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%);
-  --liquid-glass-bg-strong: linear-gradient(135deg, rgba(28, 32, 44, 0.78) 0%, rgba(14, 16, 24, 0.68) 100%);
-  --liquid-glass-border: rgba(255, 255, 255, 0.22);
-  --liquid-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-  --liquid-glass-shadow: 0 18px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-  --liquid-glass-blur: blur(28px) saturate(185%);
+  /* Tokens Crystal Liquid Glass (vidro cristalino refrativo — inspirado na referência) */
+  --glass-bg: rgba(18, 28, 62, 0.42);
+  --glass-bg-strong: rgba(16, 26, 58, 0.56);
+  --glass-blur: 16px;
+  --glass-border: rgba(255, 255, 255, 0.34);
+  --liquid-glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(160, 196, 255, 0.08) 48%, rgba(255, 255, 255, 0.04) 100%);
+  --liquid-glass-bg-strong: linear-gradient(155deg, rgba(255, 255, 255, 0.18) 0%, rgba(22, 34, 72, 0.54) 55%, rgba(14, 22, 52, 0.62) 100%);
+  --liquid-glass-border: rgba(255, 255, 255, 0.36);
+  --liquid-glass-highlight: inset 0 1.5px 1px rgba(255, 255, 255, 0.52), inset 0 -1px 1px rgba(255, 255, 255, 0.18);
+  --liquid-glass-shadow: 0 18px 42px rgba(4, 10, 32, 0.52), inset 0 1.5px 1px rgba(255, 255, 255, 0.5), inset 0 -1px 1px rgba(255, 255, 255, 0.16);
+  --liquid-glass-blur: blur(16px) saturate(180%);
 
   /* Safe Area (Overscan em TVs + Notch/Gesture Bar em celulares) */
   --safe-area-x: clamp(16px, 3.5vw, 72px);
@@ -41,6 +41,24 @@
 
   --card-radius: clamp(10px, 0.8vw, 18px);
   --focus-outline-width: clamp(2.5px, 0.2vw, 4.5px);
+}
+
+/* Modo Claro Crystal Liquid Glass (vidro claro refrativo) */
+:root[data-theme="light"] {
+  --brand-bg: #E8EFFA;
+  --brand-surface: rgba(255, 255, 255, 0.56);
+  --brand-surface-elevated: rgba(255, 255, 255, 0.76);
+  --brand-text-primary: #0F172A;
+  --brand-text-secondary: #334155;
+  --brand-border: rgba(255, 255, 255, 0.72);
+  --glass-bg: rgba(255, 255, 255, 0.58);
+  --glass-bg-strong: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.82);
+  --liquid-glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.74) 0%, rgba(235, 243, 255, 0.46) 100%);
+  --liquid-glass-bg-strong: linear-gradient(155deg, rgba(255, 255, 255, 0.82) 0%, rgba(230, 240, 255, 0.58) 100%);
+  --liquid-glass-border: rgba(255, 255, 255, 0.86);
+  --liquid-glass-highlight: inset 0 1.5px 1px rgba(255, 255, 255, 0.98), inset 0 -1px 1px rgba(15, 23, 42, 0.08);
+  --liquid-glass-shadow: 0 16px 38px rgba(30, 58, 138, 0.14), inset 0 1.5px 1px rgba(255, 255, 255, 0.98), inset 0 -1px 1px rgba(15, 23, 42, 0.08);
 }
 
 *, *::before, *::after {
@@ -89,8 +107,33 @@ body.native-player-active .tv-shell {
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background: radial-gradient(circle at 85% -10%, rgba(229, 184, 105, 0.08), transparent 45%),
-              var(--brand-bg);
+  background:
+    radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.32), transparent 46%),
+    radial-gradient(circle at 82% 84%, rgba(37, 99, 235, 0.28), transparent 48%),
+    linear-gradient(145deg, #0b1026 0%, #070b1a 52%, #091330 100%);
+}
+
+:root[data-theme="light"] .tv-shell {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(129, 140, 248, 0.34), transparent 48%),
+    radial-gradient(circle at 84% 82%, rgba(59, 130, 246, 0.28), transparent 48%),
+    linear-gradient(145deg, #eef3ff 0%, #dde8fb 52%, #e9e4ff 100%);
+}
+
+.liquid-glass-btn {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(255, 255, 255, 0.14) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  box-shadow: 0 12px 28px rgba(4, 10, 32, 0.4), inset 0 1.5px 1px rgba(255, 255, 255, 0.65), inset 0 -1px 1px rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  backdrop-filter: var(--liquid-glass-blur);
+  -webkit-backdrop-filter: var(--liquid-glass-blur);
+}
+
+:root[data-theme="light"] .liquid-glass-btn {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(226, 238, 255, 0.62) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 12px 26px rgba(30, 58, 138, 0.16), inset 0 1.5px 1px rgba(255, 255, 255, 1), inset 0 -1px 1px rgba(15, 23, 42, 0.08);
+  color: #0F172A;
 }
 
 /* Floating Translucent Top Bar */
@@ -242,7 +285,7 @@ body.native-player-active .tv-shell {
   padding-right: var(--safe-area-x);
 }
 
-/* Dual Hero Showcase (Live EPG à esquerda + 5 Lançamentos à direita) */
+/* Dual Hero Showcase (Live EPG à esquerda + 5 Lançamentos à direita) — sem backdrop-filter para 60fps em Smart TV */
 .home-dual-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
@@ -256,8 +299,6 @@ body.native-player-active .tv-shell {
   border-radius: clamp(18px, 1.5vw, 28px);
   overflow: hidden;
   background: var(--liquid-glass-bg-strong);
-  backdrop-filter: var(--liquid-glass-blur);
-  -webkit-backdrop-filter: var(--liquid-glass-blur);
   border: 1px solid var(--liquid-glass-border);
   box-shadow: var(--liquid-glass-shadow);
 }
@@ -288,7 +329,7 @@ body.native-player-active .tv-shell {
   box-shadow: 0 0 12px rgba(229, 184, 105, 0.55);
 }
 
-/* Superfícies & Blocos Liquid Glass / Atelier Cinema */
+/* Superfícies & Blocos Liquid Glass / Atelier Cinema (GPU-friendly para Smart TV 60fps) */
 .atelier-hero {
   position: relative;
   min-height: clamp(240px, 46vh, 520px);
@@ -296,8 +337,6 @@ body.native-player-active .tv-shell {
   overflow: hidden;
   border: 1px solid var(--liquid-glass-border);
   background: var(--liquid-glass-bg-strong);
-  backdrop-filter: var(--liquid-glass-blur);
-  -webkit-backdrop-filter: var(--liquid-glass-blur);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -307,21 +346,19 @@ body.native-player-active .tv-shell {
 
 .atelier-glass-card {
   background: var(--liquid-glass-bg-strong);
-  backdrop-filter: var(--liquid-glass-blur);
-  -webkit-backdrop-filter: var(--liquid-glass-blur);
   border: 1px solid var(--liquid-glass-border);
   border-radius: var(--card-radius);
   box-shadow: var(--liquid-glass-shadow);
 }
 
 .atelier-capsule-osd {
-  background: var(--liquid-glass-bg-strong);
+  background: linear-gradient(135deg, rgba(22, 26, 36, 0.84) 0%, rgba(10, 12, 18, 0.78) 100%);
   backdrop-filter: var(--liquid-glass-blur);
   -webkit-backdrop-filter: var(--liquid-glass-blur);
-  border: 1px solid var(--liquid-glass-border);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 22px;
   padding: clamp(10px, 1.2vw, 16px) clamp(12px, 1.5vw, 20px);
-  box-shadow: var(--liquid-glass-shadow);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 
 .atelier-channel-drawer {
@@ -330,28 +367,30 @@ body.native-player-active .tv-shell {
   right: max(var(--safe-area-x), env(safe-area-inset-right, 0px));
   bottom: calc(var(--safe-area-y) + env(safe-area-inset-bottom, 0px));
   width: min(88vw, 360px);
-  background: var(--liquid-glass-bg-strong);
+  background: linear-gradient(135deg, rgba(22, 26, 36, 0.9) 0%, rgba(10, 12, 18, 0.86) 100%);
   backdrop-filter: var(--liquid-glass-blur);
   -webkit-backdrop-filter: var(--liquid-glass-blur);
-  border: 1px solid var(--liquid-glass-border);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 20px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   z-index: 30;
-  box-shadow: var(--liquid-glass-shadow);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 
 .atelier-card {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-              box-shadow 220ms ease,
-              border-color 220ms ease;
+  content-visibility: auto;
+  contain-intrinsic-size: 240px;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 200ms ease,
+              border-color 200ms ease;
 }
 
 .atelier-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.24) !important;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+  border-color: var(--liquid-glass-border) !important;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.36), var(--liquid-glass-highlight) !important;
 }
 
 .atelier-card-img {
@@ -479,16 +518,125 @@ body.native-player-active .tv-shell {
 .login-form-card {
   width: min(100%, 560px);
   margin: auto 0;
-  background-color: var(--glass-bg-strong);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  border: 1px solid var(--glass-border);
-  border-radius: var(--card-radius);
+  background: var(--liquid-glass-bg-strong);
+  border: 1px solid var(--liquid-glass-border);
+  border-radius: clamp(16px, 1.4vw, 24px);
   padding: clamp(18px, 2.6vw, 40px);
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--liquid-glass-shadow);
+}
+
+/* 5 Temas de Fundo Selecionáveis (Modo Escuro padrão) */
+[data-bg="safira"] .tv-shell,
+[data-bg="safira"] .login-scroll-container {
+  background: radial-gradient(circle at 18% 0%, rgba(37, 99, 235, 0.34), transparent 52%),
+              radial-gradient(circle at 86% 18%, rgba(124, 92, 255, 0.24), transparent 48%),
+              linear-gradient(160deg, #070D1F 0%, #090C16 55%, #07080E 100%);
+}
+
+[data-bg="obsidiana"] .tv-shell,
+[data-bg="obsidiana"] .login-scroll-container {
+  background: radial-gradient(circle at 84% -8%, rgba(229, 184, 105, 0.16), transparent 46%),
+              radial-gradient(circle at 12% 100%, rgba(229, 184, 105, 0.08), transparent 42%),
+              linear-gradient(165deg, #07080C 0%, #0C0B10 55%, #06070A 100%);
+}
+
+[data-bg="esmeralda"] .tv-shell,
+[data-bg="esmeralda"] .login-scroll-container {
+  background: radial-gradient(circle at 20% 0%, rgba(16, 185, 129, 0.26), transparent 50%),
+              radial-gradient(circle at 85% 22%, rgba(6, 182, 212, 0.2), transparent 48%),
+              linear-gradient(160deg, #041512 0%, #071318 55%, #050B0E 100%);
+}
+
+[data-bg="carmesim"] .tv-shell,
+[data-bg="carmesim"] .login-scroll-container {
+  background: radial-gradient(circle at 18% 0%, rgba(225, 29, 72, 0.28), transparent 50%),
+              radial-gradient(circle at 84% 20%, rgba(147, 51, 234, 0.22), transparent 48%),
+              linear-gradient(160deg, #16060D 0%, #110814 55%, #09060B 100%);
+}
+
+[data-bg="titanio"] .tv-shell,
+[data-bg="titanio"] .login-scroll-container {
+  background: radial-gradient(circle at 50% -10%, rgba(203, 213, 225, 0.16), transparent 50%),
+              radial-gradient(circle at 85% 95%, rgba(148, 163, 184, 0.12), transparent 45%),
+              linear-gradient(160deg, #0E1116 0%, #161B22 55%, #0B0D12 100%);
+}
+
+/* 5 Temas de Fundo Selecionáveis (Modo Claro Liquid Glass) */
+:root[data-theme="light"][data-bg="safira"] .tv-shell,
+:root[data-theme="light"][data-bg="safira"] .login-scroll-container {
+  background: radial-gradient(circle at 15% 0%, rgba(59, 130, 246, 0.22), transparent 52%),
+              radial-gradient(circle at 88% 15%, rgba(139, 92, 246, 0.18), transparent 48%),
+              linear-gradient(160deg, #EAF1FF 0%, #EEF2FB 55%, #F2F5FC 100%);
+}
+
+:root[data-theme="light"][data-bg="obsidiana"] .tv-shell,
+:root[data-theme="light"][data-bg="obsidiana"] .login-scroll-container {
+  background: radial-gradient(circle at 85% 0%, rgba(229, 184, 105, 0.28), transparent 50%),
+              radial-gradient(circle at 12% 100%, rgba(217, 119, 6, 0.12), transparent 46%),
+              linear-gradient(160deg, #F7F4EC 0%, #F2EFE7 55%, #EEECE5 100%);
+}
+
+:root[data-theme="light"][data-bg="esmeralda"] .tv-shell,
+:root[data-theme="light"][data-bg="esmeralda"] .login-scroll-container {
+  background: radial-gradient(circle at 18% 0%, rgba(16, 185, 129, 0.2), transparent 50%),
+              radial-gradient(circle at 86% 20%, rgba(6, 182, 212, 0.18), transparent 48%),
+              linear-gradient(160deg, #E8FBF3 0%, #ECF9F7 55%, #F0F9FA 100%);
+}
+
+:root[data-theme="light"][data-bg="carmesim"] .tv-shell,
+:root[data-theme="light"][data-bg="carmesim"] .login-scroll-container {
+  background: radial-gradient(circle at 18% 0%, rgba(244, 63, 94, 0.18), transparent 50%),
+              radial-gradient(circle at 85% 18%, rgba(168, 85, 247, 0.16), transparent 48%),
+              linear-gradient(160deg, #FFF0F3 0%, #FDF2F8 55%, #F6F0FC 100%);
+}
+
+:root[data-theme="light"][data-bg="titanio"] .tv-shell,
+:root[data-theme="light"][data-bg="titanio"] .login-scroll-container {
+  background: radial-gradient(circle at 50% -10%, rgba(148, 163, 184, 0.22), transparent 52%),
+              radial-gradient(circle at 85% 100%, rgba(100, 116, 139, 0.14), transparent 46%),
+              linear-gradient(160deg, #F1F5F9 0%, #E8EDF4 55%, #E2E8F0 100%);
+}
+
+/* Ajustes específicos do Modo Claro Liquid Glass */
+[data-theme="light"] .tv-shell {
+  background: radial-gradient(circle at 85% -10%, rgba(229, 184, 105, 0.16), transparent 48%),
+              radial-gradient(circle at 12% 105%, rgba(124, 92, 255, 0.08), transparent 42%),
+              var(--brand-bg);
+}
+
+[data-theme="light"] .login-scroll-container {
+  background: radial-gradient(circle at top right, rgba(229, 184, 105, 0.2), transparent 52%),
+              radial-gradient(circle at bottom left, rgba(124, 92, 255, 0.1), transparent 48%),
+              var(--brand-bg);
+}
+
+[data-theme="light"] .tv-topbar-tab:hover,
+[data-theme="light"] .tv-icon-btn:hover {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .tv-icon-btn {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .tv-topbar-tab.is-active,
+[data-theme="light"] .liquid-tab-active,
+[data-theme="light"] .mobile-dock-btn.is-active {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(229, 184, 105, 0.22) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #9A6B16 !important;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+[data-theme="light"] .atelier-card {
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+[data-theme="light"] .atelier-card:hover {
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
 }
 
 /* Classe padrão de foco para controle remoto (D-Pad) — mantida ANTES do media query mobile */
@@ -499,7 +647,6 @@ body.native-player-active .tv-shell {
               box-shadow 180ms ease,
               background-color 180ms ease,
               border-color 180ms ease;
-  will-change: transform;
 }
 
 .tv-focusable:focus-visible,
@@ -533,17 +680,17 @@ body.native-player-active .tv-shell {
     display: flex;
   }
 
-  /* Floating Glass Dock na base (Apple Liquid Glass) */
+  /* Floating Glass Dock na base (Apple Liquid Glass — 6 abas com scroll suave) */
   .mobile-glass-dock {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 0.25rem;
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    width: min(calc(100% - 24px), 420px);
+    width: min(calc(100% - 20px), 460px);
     padding: 0.35rem;
     border-radius: 999px;
     background: var(--liquid-glass-bg-strong);
@@ -551,14 +698,21 @@ body.native-player-active .tv-shell {
     -webkit-backdrop-filter: var(--liquid-glass-blur);
     border: 1px solid var(--liquid-glass-border);
     box-shadow: var(--liquid-glass-shadow);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     z-index: 100;
   }
 
+  .mobile-glass-dock::-webkit-scrollbar {
+    display: none;
+  }
+
   .mobile-dock-btn {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 0 64px;
+    min-width: 62px;
     min-height: 48px;
-    padding: 0.35rem 0.4rem;
+    padding: 0.35rem 0.45rem;
     border-radius: 999px;
     border: 1px solid transparent;
     background: transparent;

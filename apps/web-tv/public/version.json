@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1.0",
+  "versionCode": 3,
+  "versionName": "1.2.0",
   "apkUrl": "https://github.com/Maycon-Silva2500/iptv-whitelabel/releases/latest/download/VortexStream-Android-Mobile-TV.apk",
-  "notes": "Visual Liquid Glass, Home dupla (EPG + 5 Lançamentos) e atualização automática."
+  "notes": "Crystal Liquid Glass (Claro/Escuro + 5 fundos), abas Filmes/Séries/Canais/Kids/Animes, Prévia EPG ao Vivo, Jogos do Dia, Controle dos Pais (+18) e performance 60 FPS na TV."
 }

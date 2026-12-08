@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   authenticateAcrossServers,
   FavoriteItem,
+  ParentalControlStore,
   SecureStorage,
   UserLibraryStore,
   WatchHistoryItem,
@@ -21,11 +22,13 @@ import {
   useDpadNavigation,
 } from '@iptv/ui';
 import { LoginPanel, LoginSubmitPayload } from './components/LoginPanel';
+import { ParentalPinModal } from './components/ParentalPinModal';
 import { ActivePlaybackItem, VideoPlayerOverlay } from './components/VideoPlayerOverlay';
 import { HomeScreen } from './screens/HomeScreen';
 import { LiveTvScreen } from './screens/LiveTvScreen';
 import { MoviesScreen } from './screens/MoviesScreen';
 import { SeriesScreen } from './screens/SeriesScreen';
+import { CuratedSectionScreen } from './screens/CuratedSectionScreen';
 import { EpgScreen } from './screens/EpgScreen';
 import { FavoritesScreen, HistoryScreen } from './screens/LibraryScreens';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -60,10 +63,15 @@ interface AndroidUpdaterWindow extends Window {
 export const App: React.FC = () => {
   const storage = useMemo(() => new SecureStorage(), []);
   const library = useMemo(() => new UserLibraryStore(), []);
+  const parentalStore = useMemo(() => new ParentalControlStore(), []);
 
   const [showSplash, setShowSplash] = useState(true);
   const [activeSection, setActiveSection] = useState<NavSectionId>('home');
   const [viewportInfo, setViewportInfo] = useState('');
+  const [parentalEnabled, setParentalEnabled] = useState<boolean>(() => parentalStore.isEnabled());
+  const [adultUnlocked, setAdultUnlocked] = useState(false);
+  const pendingUnlockActionRef = useRef<(() => void) | null>(null);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
 
   const [client, setClient] = useState<XtreamCodesClient | null>(null);
   const [authInfo, setAuthInfo] = useState<XtreamAuthResponse | null>(null);
@@ -431,6 +439,19 @@ export const App: React.FC = () => {
     [activePlayback, library]
   );
 
+  const handleRequestAdultUnlock = useCallback((onUnlocked: () => void) => {
+    pendingUnlockActionRef.current = onUnlocked;
+    setPinModalOpen(true);
+  }, []);
+
+  const handleParentalChange = useCallback(() => {
+    const enabled = parentalStore.isEnabled();
+    setParentalEnabled(enabled);
+    if (enabled) {
+      setAdultUnlocked(false);
+    }
+  }, [parentalStore]);
+
   const handleLogout = useCallback(() => {
     storage.removeItem(CREDENTIALS_KEY);
     client?.clearCache();
@@ -438,6 +459,7 @@ export const App: React.FC = () => {
     setAuthInfo(null);
     setActivePlayback(null);
     setQuickChannels([]);
+    setAdultUnlocked(false);
     setActiveSection('home');
   }, [storage, client]);
 
@@ -627,6 +649,7 @@ export const App: React.FC = () => {
             serverOrigin={client.getServerOrigin()}
             history={history}
             favorites={favorites}
+            parentalEnabled={parentalEnabled && !adultUnlocked}
             onNavigate={setActiveSection}
             onResumeItem={handleResumeHistoryItem}
             onPlayFavorite={handlePlayFavorite}
@@ -639,6 +662,9 @@ export const App: React.FC = () => {
           <LiveTvScreen
             client={client}
             favoriteIds={favoriteIds}
+            parentalEnabled={parentalEnabled}
+            adultUnlocked={adultUnlocked}
+            onRequestUnlock={handleRequestAdultUnlock}
             onPlayChannel={handlePlayChannel}
           />
         )}
@@ -647,6 +673,9 @@ export const App: React.FC = () => {
           <MoviesScreen
             client={client}
             favoriteIds={favoriteIds}
+            parentalEnabled={parentalEnabled}
+            adultUnlocked={adultUnlocked}
+            onRequestUnlock={handleRequestAdultUnlock}
             getResumeProgress={getResumePercent}
             onPlayMovie={handlePlayMovie}
             registerBackHandler={registerBackHandler}
@@ -669,9 +698,47 @@ export const App: React.FC = () => {
           <SeriesScreen
             client={client}
             favoriteIds={favoriteIds}
+            parentalEnabled={parentalEnabled}
+            adultUnlocked={adultUnlocked}
+            onRequestUnlock={handleRequestAdultUnlock}
             onPlayEpisode={handlePlayEpisode}
             registerBackHandler={registerBackHandler}
             onToggleFavorite={(s) =>
+              setFavorites(
+                library.toggleFavorite({
+                  id: `series:${s.series_id}`,
+                  contentType: 'series',
+                  streamId: s.series_id,
+                  title: s.name || 'Série',
+                  poster: s.cover || undefined,
+                })
+              )
+            }
+          />
+        )}
+
+        {(activeSection === 'kids' || activeSection === 'animes') && (
+          <CuratedSectionScreen
+            section={activeSection}
+            client={client}
+            favoriteIds={favoriteIds}
+            parentalEnabled={parentalEnabled && !adultUnlocked}
+            onPlayMovie={handlePlayMovie}
+            onPlayEpisode={handlePlayEpisode}
+            registerBackHandler={registerBackHandler}
+            onToggleFavoriteMovie={(m) =>
+              setFavorites(
+                library.toggleFavorite({
+                  id: `movie:${m.stream_id}`,
+                  contentType: 'movie',
+                  streamId: m.stream_id,
+                  title: m.name || 'Filme',
+                  poster: m.stream_icon || undefined,
+                  containerExtension: m.container_extension,
+                })
+              )
+            }
+            onToggleFavoriteSeries={(s) =>
               setFavorites(
                 library.toggleFavorite({
                   id: `series:${s.series_id}`,
@@ -714,12 +781,31 @@ export const App: React.FC = () => {
             authInfo={authInfo}
             serverOrigin={client.getServerOrigin()}
             viewportInfo={viewportInfo}
+            parentalStore={parentalStore}
+            parentalEnabled={parentalEnabled}
+            onParentalChange={handleParentalChange}
             onReplaySplash={() => setShowSplash(true)}
             onClearCache={() => client.clearCache()}
             onLogout={handleLogout}
           />
         )}
       </TvShell>
+
+      <ParentalPinModal
+        isOpen={pinModalOpen}
+        onVerify={(pin) => parentalStore.verifyPin(pin)}
+        onSuccess={() => {
+          setAdultUnlocked(true);
+          setPinModalOpen(false);
+          const action = pendingUnlockActionRef.current;
+          pendingUnlockActionRef.current = null;
+          action?.();
+        }}
+        onCancel={() => {
+          pendingUnlockActionRef.current = null;
+          setPinModalOpen(false);
+        }}
+      />
 
       {activePlayback && (
         <VideoPlayerOverlay

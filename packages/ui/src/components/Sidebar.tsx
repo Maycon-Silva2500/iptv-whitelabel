@@ -6,6 +6,8 @@ export type NavSectionId =
   | 'live'
   | 'movies'
   | 'series'
+  | 'kids'
+  | 'animes'
   | 'favorites'
   | 'history'
   | 'epg'
@@ -19,18 +21,20 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'Início', icon: '⌂' },
-  { id: 'live', label: 'Ao Vivo', icon: '◉' },
   { id: 'movies', label: 'Filmes', icon: '▶' },
   { id: 'series', label: 'Séries', icon: '▤' },
+  { id: 'live', label: 'Canais', icon: '◉' },
+  { id: 'kids', label: 'Kids', icon: '☺' },
+  { id: 'animes', label: 'Animes', icon: '✦' },
+  { id: 'epg', label: 'Guia EPG', icon: '☷' },
   { id: 'favorites', label: 'Favoritos', icon: '★' },
   { id: 'history', label: 'Histórico', icon: '↺' },
-  { id: 'epg', label: 'Guia EPG', icon: '☷' },
   { id: 'settings', label: 'Configurações', icon: '⚙' },
 ];
 
-const DESKTOP_PRIMARY_IDS: NavSectionId[] = ['home', 'live', 'movies', 'series', 'epg'];
-const DESKTOP_UTILITY_IDS: NavSectionId[] = ['favorites', 'history', 'settings'];
-const MOBILE_DOCK_IDS: NavSectionId[] = ['home', 'live', 'movies', 'series'];
+const DESKTOP_PRIMARY_IDS: NavSectionId[] = ['home', 'movies', 'series', 'live', 'kids', 'animes'];
+const DESKTOP_UTILITY_IDS: NavSectionId[] = ['epg', 'favorites', 'history', 'settings'];
+const MOBILE_DOCK_IDS: NavSectionId[] = ['home', 'movies', 'series', 'live', 'kids', 'animes'];
 
 const NAV_MAP = new Map<NavSectionId, NavItem>(NAV_ITEMS.map((item) => [item.id, item]));
 
@@ -59,7 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <BrandLogo size="sm" />
           </div>
 
-          {/* 5 Abas Principais Centralizadas (Desktop / Smart TV) */}
+          {/* 6 Abas Principais (Desktop / Smart TV) */}
           <nav aria-label="Navegação principal" className="tv-topbar-nav">
             {desktopPrimary.map((item) => {
               const isActive = item.id === activeSection;

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  isAdultCategoryName,
   XtreamCategory,
   XtreamCodesClient,
   XtreamEpisode,
@@ -11,6 +12,9 @@ import { ContentCard } from '@iptv/ui';
 interface SeriesScreenProps {
   client: XtreamCodesClient;
   favoriteIds: Set<string>;
+  parentalEnabled: boolean;
+  adultUnlocked: boolean;
+  onRequestUnlock: (onUnlocked: () => void) => void;
   onPlayEpisode: (series: XtreamSeries, episode: XtreamEpisode) => void;
   onToggleFavorite: (series: XtreamSeries) => void;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
@@ -37,11 +41,14 @@ function normalizeEpisodesMap(
   return result;
 }
 
-const PAGE_SIZE = 48;
+const PAGE_SIZE = 24;
 
 export const SeriesScreen: React.FC<SeriesScreenProps> = ({
   client,
   favoriteIds,
+  parentalEnabled,
+  adultUnlocked,
+  onRequestUnlock,
   onPlayEpisode,
   onToggleFavorite,
   registerBackHandler,
@@ -119,14 +126,32 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
       });
   };
 
+  const adultCatIds = useMemo(
+    () =>
+      new Set(
+        categories
+          .filter((c) => isAdultCategoryName(c.category_name))
+          .map((c) => String(c.category_id ?? ''))
+      ),
+    [categories]
+  );
+
+  const isLocked = parentalEnabled && !adultUnlocked;
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return seriesList.filter((s) => {
-      if (selectedCat !== 'ALL' && String(s.category_id ?? '') !== selectedCat) return false;
+      const catId = String(s.category_id ?? '');
+      if (isLocked) {
+        if (adultCatIds.has(catId) || isAdultCategoryName(s.name)) {
+          return false;
+        }
+      }
+      if (selectedCat !== 'ALL' && catId !== selectedCat) return false;
       if (q && !(s.name || '').toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [seriesList, selectedCat, search]);
+  }, [seriesList, selectedCat, search, isLocked, adultCatIds]);
 
   if (selectedSeries) {
     const episodesMap = normalizeEpisodesMap(seriesInfo?.episodes);
@@ -301,10 +326,6 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
                 gap: '0.9rem',
                 padding: '0.95rem 1.15rem',
                 minHeight: '56px',
-                borderRadius: 'var(--card-radius)',
-                border: '1px solid var(--glass-border, var(--brand-border))',
-                backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
-                backdropFilter: 'blur(var(--glass-blur, 16px))',
                 color: 'var(--brand-text-primary)',
                 textAlign: 'left',
                 cursor: 'pointer',
@@ -389,17 +410,26 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
         </button>
         {categories.map((cat) => {
           const catId = String(cat.category_id ?? '');
+          const isAdultCat = adultCatIds.has(catId);
           return (
             <button
               key={catId}
               type="button"
               className="tv-focusable"
               onClick={() => {
+                if (isLocked && isAdultCat) {
+                  onRequestUnlock(() => {
+                    setSelectedCat(catId);
+                    setVisibleCount(PAGE_SIZE);
+                  });
+                  return;
+                }
                 setSelectedCat(catId);
                 setVisibleCount(PAGE_SIZE);
               }}
               style={pillStyle(selectedCat === catId)}
             >
+              {isLocked && isAdultCat ? '🔒 ' : ''}
               {cat.category_name || 'Sem Categoria'}
             </button>
           );
@@ -441,8 +471,8 @@ const pillStyle = (active: boolean): React.CSSProperties => ({
   padding: '0.55rem 1.05rem',
   minHeight: '44px',
   borderRadius: '999px',
-  border: active ? '1px solid var(--brand-primary)' : '1px solid var(--glass-border, var(--brand-border))',
-  backgroundColor: active ? 'var(--brand-primary)' : 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
+  border: active ? '1px solid var(--brand-primary)' : '1px solid var(--brand-border)',
+  backgroundColor: active ? 'var(--brand-primary)' : 'var(--brand-surface)',
   color: active ? '#07080C' : 'var(--brand-text-primary)',
   fontWeight: active ? 800 : 500,
   fontSize: 'var(--text-xs)',
@@ -473,9 +503,8 @@ const glassBtnStyle: React.CSSProperties = {
   padding: '0.7rem 1.2rem',
   minHeight: '44px',
   borderRadius: '999px',
-  border: '1px solid var(--glass-border, var(--brand-border))',
-  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
-  backdropFilter: 'blur(var(--glass-blur, 16px))',
+  border: '1px solid var(--brand-border)',
+  backgroundColor: 'var(--brand-surface-elevated)',
   color: 'var(--brand-text-primary)',
   fontWeight: 600,
   fontSize: 'var(--text-xs)',
@@ -499,8 +528,8 @@ const loadMoreStyle: React.CSSProperties = {
   padding: '0.75rem 1.6rem',
   minHeight: '44px',
   borderRadius: '999px',
-  border: '1px solid var(--glass-border, var(--brand-border))',
-  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.78))',
+  border: '1px solid var(--brand-border)',
+  backgroundColor: 'var(--brand-surface-elevated)',
   color: 'var(--brand-primary)',
   fontWeight: 700,
   fontSize: 'var(--text-sm)',

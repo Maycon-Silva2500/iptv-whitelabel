@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  isAdultCategoryName,
   XtreamCategory,
   XtreamCodesClient,
   XtreamLiveStream,
@@ -9,10 +10,13 @@ import { ContentCard } from '@iptv/ui';
 interface LiveTvScreenProps {
   client: XtreamCodesClient;
   favoriteIds: Set<string>;
+  parentalEnabled: boolean;
+  adultUnlocked: boolean;
+  onRequestUnlock: (onUnlocked: () => void) => void;
   onPlayChannel: (channel: XtreamLiveStream, categoryChannels?: XtreamLiveStream[]) => void;
 }
 
-const PAGE_SIZE = 48;
+const PAGE_SIZE = 24;
 const DRAWER_WINDOW = 60;
 
 function sliceChannelWindow(
@@ -30,6 +34,9 @@ function sliceChannelWindow(
 export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
   client,
   favoriteIds,
+  parentalEnabled,
+  adultUnlocked,
+  onRequestUnlock,
   onPlayChannel,
 }) => {
   const [categories, setCategories] = useState<XtreamCategory[]>([]);
@@ -63,14 +70,32 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
     };
   }, [client]);
 
+  const adultCatIds = useMemo(
+    () =>
+      new Set(
+        categories
+          .filter((c) => isAdultCategoryName(c.category_name))
+          .map((c) => String(c.category_id ?? ''))
+      ),
+    [categories]
+  );
+
+  const isLocked = parentalEnabled && !adultUnlocked;
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return streams.filter((item) => {
-      if (selectedCat !== 'ALL' && String(item.category_id ?? '') !== selectedCat) return false;
+      const catId = String(item.category_id ?? '');
+      if (isLocked) {
+        if (adultCatIds.has(catId) || isAdultCategoryName(item.name)) {
+          return false;
+        }
+      }
+      if (selectedCat !== 'ALL' && catId !== selectedCat) return false;
       if (q && !(item.name || '').toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [streams, selectedCat, search]);
+  }, [streams, selectedCat, search, isLocked, adultCatIds]);
 
   const visibleItems = filtered.slice(0, visibleCount);
 
@@ -113,17 +138,26 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
         </button>
         {categories.map((cat) => {
           const catId = String(cat.category_id ?? '');
+          const isAdultCat = adultCatIds.has(catId);
           return (
             <button
               key={catId}
               type="button"
               className="tv-focusable"
               onClick={() => {
+                if (isLocked && isAdultCat) {
+                  onRequestUnlock(() => {
+                    setSelectedCat(catId);
+                    setVisibleCount(PAGE_SIZE);
+                  });
+                  return;
+                }
                 setSelectedCat(catId);
                 setVisibleCount(PAGE_SIZE);
               }}
               style={pillStyle(selectedCat === catId)}
             >
+              {isLocked && isAdultCat ? '🔒 ' : ''}
               {cat.category_name || 'Sem Categoria'}
             </button>
           );
@@ -172,8 +206,8 @@ const pillStyle = (active: boolean): React.CSSProperties => ({
   padding: '0.55rem 1.05rem',
   minHeight: '44px',
   borderRadius: '999px',
-  border: active ? '1px solid var(--brand-primary)' : '1px solid var(--glass-border, var(--brand-border))',
-  backgroundColor: active ? 'var(--brand-primary)' : 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
+  border: active ? '1px solid var(--brand-primary)' : '1px solid var(--brand-border)',
+  backgroundColor: active ? 'var(--brand-primary)' : 'var(--brand-surface)',
   color: active ? '#07080C' : 'var(--brand-text-primary)',
   fontWeight: active ? 800 : 500,
   fontSize: 'var(--text-xs)',
@@ -184,9 +218,6 @@ const pillStyle = (active: boolean): React.CSSProperties => ({
 
 const emptyCardStyle: React.CSSProperties = {
   padding: '1.35rem',
-  borderRadius: 'var(--card-radius)',
-  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.72))',
-  border: '1px solid var(--glass-border, var(--brand-border))',
   color: 'var(--brand-text-secondary)',
   fontSize: 'var(--text-sm)',
 };
@@ -196,8 +227,8 @@ const loadMoreStyle: React.CSSProperties = {
   padding: '0.75rem 1.6rem',
   minHeight: '44px',
   borderRadius: '999px',
-  border: '1px solid var(--glass-border, var(--brand-border))',
-  backgroundColor: 'var(--glass-bg, rgba(17, 19, 26, 0.78))',
+  border: '1px solid var(--brand-border)',
+  backgroundColor: 'var(--brand-surface-elevated)',
   color: 'var(--brand-primary)',
   fontWeight: 700,
   fontSize: 'var(--text-sm)',

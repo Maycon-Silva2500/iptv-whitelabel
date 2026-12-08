@@ -30,7 +30,7 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
   errorMessage,
   onSubmit,
 }) => {
-  const { brand } = useBrandTheme();
+  const { brand, colorMode, toggleColorMode } = useBrandTheme();
   const [servers, setServers] = useState<DnsServerEntry[]>([]);
   const [loadingServers, setLoadingServers] = useState(true);
   const [manualMode, setManualMode] = useState(false);
@@ -39,6 +39,7 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
   const [serverUrl, setServerUrl] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const allowManual = brand.dns?.allowManualServer !== false;
 
@@ -94,26 +95,24 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
       <form
         onSubmit={handleSubmit}
         className="login-form-card atelier-glass-card animate-fade-in"
-        style={{
-          backgroundColor: 'var(--glass-bg-strong, rgba(17, 19, 26, 0.86))',
-          backdropFilter: 'blur(var(--glass-blur, 20px))',
-          border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.1))',
-        }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '0.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginBottom: '0.2rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
             <BrandLogo size="md" />
-            {isMultiDnsActive && (
-              <span style={multiDnsBadgeStyle}>
-                ● Multi-DNS ativo ({servers.length}{' '}
-                {servers.length === 1 ? 'servidor' : 'servidores'})
-              </span>
-            )}
+            <button
+              type="button"
+              aria-label={colorMode === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'}
+              title={colorMode === 'dark' ? 'Modo Claro' : 'Modo Escuro'}
+              className="tv-focusable"
+              onClick={toggleColorMode}
+              style={themeToggleBtnStyle}
+            >
+              {colorMode === 'dark' ? '☀️' : '🌙'}
+            </button>
           </div>
+
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--brand-text-secondary)', lineHeight: 1.45 }}>
-            {isMultiDnsActive
-              ? `Entre com seu usuário e senha para acessar o ${brand.appName}. Suas credenciais são criptografadas com AES-GCM 256-bit.`
-              : `Conecte sua assinatura Xtream Codes oficial ao ${brand.appName}. Suas credenciais são criptografadas localmente com AES-GCM 256-bit.`}
+            {`Entre com seu usuário e senha para acessar o ${brand.appName}.`}
           </p>
         </div>
 
@@ -168,16 +167,27 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
 
         <label style={labelStyle}>
           Senha
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Sua senha"
-            className="tv-focusable"
-            style={inputStyle}
-          />
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Sua senha"
+              className="tv-focusable"
+              style={{ ...inputStyle, paddingRight: '3.25rem' }}
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+              className="tv-focusable"
+              onClick={() => setShowPassword((v) => !v)}
+              style={passwordToggleBtnStyle}
+            >
+              {showPassword ? '🙈' : '👁'}
+            </button>
+          </div>
         </label>
 
         {errorMessage && (
@@ -188,8 +198,9 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
               borderRadius: '10px',
               backgroundColor: 'rgba(239, 68, 68, 0.14)',
               border: '1px solid rgba(239, 68, 68, 0.5)',
-              color: '#FCA5A5',
+              color: 'var(--brand-danger)',
               fontSize: 'var(--text-xs)',
+              fontWeight: 600,
             }}
           >
             {errorMessage}
@@ -199,28 +210,19 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
         <button
           type="submit"
           disabled={isLoading}
-          className="tv-focusable"
+          className="tv-focusable liquid-glass-btn"
           style={{
             marginTop: '0.35rem',
             padding: '0.9rem 1.35rem',
-            minHeight: '48px',
+            minHeight: '50px',
             borderRadius: '999px',
-            border: 'none',
-            backgroundColor: 'var(--brand-primary)',
-            color: '#07080C',
             fontWeight: 800,
             fontSize: 'var(--text-base)',
             cursor: isLoading ? 'wait' : 'pointer',
             opacity: isLoading ? 0.75 : 1,
           }}
         >
-          {isLoading
-            ? isMultiDnsActive
-              ? 'Conectando ao melhor servidor...'
-              : 'Autenticando no Servidor...'
-            : isMultiDnsActive
-              ? 'Entrar'
-              : 'Conectar via Xtream Codes'}
+          {isLoading ? 'Conectando...' : 'Entrar'}
         </button>
 
         {isMultiDnsActive && allowManual && (
@@ -230,7 +232,7 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
             onClick={() => setManualMode(true)}
             style={toggleModeBtnStyle}
           >
-            Usar servidor personalizado (DNS manual)
+            Usar servidor personalizado
           </button>
         )}
 
@@ -241,7 +243,7 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
             onClick={() => setManualMode(false)}
             style={toggleModeBtnStyle}
           >
-            ← Voltar para login automático (Multi-DNS)
+            ← Voltar para login padrão
           </button>
         )}
 
@@ -250,14 +252,29 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
             style={{
               fontSize: 'var(--text-xs)',
               color: 'var(--brand-text-secondary)',
-              opacity: 0.78,
+              opacity: 0.82,
               textAlign: 'center',
               lineHeight: 1.45,
             }}
           >
-            Dica: adicione seus servidores em <code>dns.json</code> ou <code>brand.config.ts</code> para login apenas com usuário e senha.
+            Informe a URL do servidor, usuário e senha para continuar.
           </p>
         )}
+
+        <div
+          style={{
+            marginTop: '0.4rem',
+            paddingTop: '0.85rem',
+            borderTop: '1px solid var(--brand-border)',
+            textAlign: 'center',
+            fontSize: 'var(--text-xs)',
+            color: 'var(--brand-text-secondary)',
+            letterSpacing: '0.03em',
+            fontWeight: 600,
+          }}
+        >
+          Desenvolvido por Maycon Silva
+        </div>
       </form>
     </div>
   );
@@ -276,22 +293,42 @@ const inputStyle: React.CSSProperties = {
   width: '100%',
   minHeight: '44px',
   padding: '0.75rem 1rem',
-  borderRadius: '10px',
-  border: '1px solid var(--glass-border, var(--brand-border))',
-  backgroundColor: 'rgba(7, 8, 12, 0.55)',
+  borderRadius: '12px',
+  border: '1px solid var(--brand-border)',
+  backgroundColor: 'var(--brand-surface-elevated)',
   color: 'var(--brand-text-primary)',
   fontSize: 'max(16px, var(--text-sm))',
 };
 
-const multiDnsBadgeStyle: React.CSSProperties = {
-  padding: '0.3rem 0.75rem',
+const themeToggleBtnStyle: React.CSSProperties = {
+  width: '44px',
+  height: '44px',
   borderRadius: '999px',
-  backgroundColor: 'rgba(229, 184, 105, 0.14)',
-  border: '1px solid rgba(229, 184, 105, 0.4)',
-  color: 'var(--brand-primary)',
-  fontSize: 'var(--text-xs)',
-  fontWeight: 700,
-  whiteSpace: 'nowrap',
+  border: '1px solid var(--brand-border)',
+  backgroundColor: 'var(--brand-surface-elevated)',
+  color: 'var(--brand-text-primary)',
+  fontSize: '1.1rem',
+  cursor: 'pointer',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flexShrink: 0,
+};
+
+const passwordToggleBtnStyle: React.CSSProperties = {
+  position: 'absolute',
+  right: '2px',
+  width: '44px',
+  height: '44px',
+  borderRadius: '10px',
+  border: 'none',
+  backgroundColor: 'transparent',
+  color: 'var(--brand-text-secondary)',
+  fontSize: '1rem',
+  cursor: 'pointer',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
 };
 
 const toggleModeBtnStyle: React.CSSProperties = {
@@ -299,7 +336,7 @@ const toggleModeBtnStyle: React.CSSProperties = {
   padding: '0.6rem 1rem',
   minHeight: '44px',
   borderRadius: '999px',
-  border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.1))',
+  border: '1px solid var(--brand-border)',
   backgroundColor: 'transparent',
   color: 'var(--brand-text-secondary)',
   fontSize: 'var(--text-xs)',

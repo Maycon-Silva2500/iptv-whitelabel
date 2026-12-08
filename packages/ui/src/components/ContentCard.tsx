@@ -11,7 +11,7 @@ export interface ContentCardProps {
   onSelect?: () => void;
 }
 
-export const ContentCard: React.FC<ContentCardProps> = ({
+const ContentCardBase: React.FC<ContentCardProps> = ({
   title,
   subtitle,
   badge,
@@ -35,7 +35,7 @@ export const ContentCard: React.FC<ContentCardProps> = ({
         display: 'flex',
         flexDirection: 'column',
         backgroundColor: 'var(--brand-surface)',
-        border: '1px solid rgba(255, 255, 255, 0.14)',
+        border: '1px solid var(--brand-border)',
         borderRadius: 'var(--card-radius)',
         overflow: 'hidden',
         cursor: 'pointer',
@@ -43,7 +43,7 @@ export const ContentCard: React.FC<ContentCardProps> = ({
         width: '100%',
         minWidth: 0,
         boxShadow:
-          '0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
+          '0 10px 26px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2)',
       }}
     >
       <div
@@ -80,7 +80,7 @@ export const ContentCard: React.FC<ContentCardProps> = ({
               color: 'var(--brand-text-secondary)',
               fontSize: 'var(--text-xs)',
               letterSpacing: '0.06em',
-              opacity: 0.7,
+              opacity: 0.75,
               padding: '0 0.75rem',
               textAlign: 'center',
             }}
@@ -96,7 +96,7 @@ export const ContentCard: React.FC<ContentCardProps> = ({
             position: 'absolute',
             inset: 0,
             background:
-              'linear-gradient(180deg, rgba(7,8,12,0) 58%, rgba(7,8,12,0.52) 100%)',
+              'linear-gradient(180deg, rgba(7,8,12,0) 60%, rgba(7,8,12,0.42) 100%)',
             pointerEvents: 'none',
           }}
         />
@@ -130,7 +130,6 @@ export const ContentCard: React.FC<ContentCardProps> = ({
               color: 'var(--brand-primary)',
               fontSize: 'var(--text-sm)',
               backgroundColor: 'rgba(7, 8, 12, 0.65)',
-              backdropFilter: 'blur(8px)',
               borderRadius: '999px',
               width: '1.75em',
               height: '1.75em',
@@ -170,7 +169,7 @@ export const ContentCard: React.FC<ContentCardProps> = ({
           padding: '0.68rem 0.8rem',
           width: '100%',
           minWidth: 0,
-          background: 'linear-gradient(180deg, rgba(17,19,26,0.92) 0%, var(--brand-surface) 100%)',
+          backgroundColor: 'var(--brand-surface)',
         }}
       >
         <div
@@ -204,3 +203,5 @@ export const ContentCard: React.FC<ContentCardProps> = ({
     </button>
   );
 };
+
+export const ContentCard = React.memo(ContentCardBase);
