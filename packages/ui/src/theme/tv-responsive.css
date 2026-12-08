@@ -149,7 +149,10 @@ body.native-player-active .tv-shell {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   padding: 0.5rem 0.95rem;
   border-radius: 999px;
   background: var(--liquid-glass-bg-strong);
@@ -163,6 +166,7 @@ body.native-player-active .tv-shell {
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  min-width: 0;
   padding-left: 0.25rem;
 }
 
@@ -170,8 +174,15 @@ body.native-player-active .tv-shell {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
+  gap: 0.3rem;
   flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tv-topbar-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .tv-topbar-tab {
@@ -657,18 +668,49 @@ body.native-player-active .tv-shell {
   z-index: 10;
 }
 
+/* Ajuste intermediário para celular deitado, tablets e TVs 720p */
+@media (max-width: 1180px) and (min-width: 769px) {
+  .tv-topbar-inner {
+    gap: 0.45rem;
+    padding: 0.4rem 0.65rem;
+  }
+
+  .tv-topbar-nav {
+    justify-content: flex-start;
+    gap: 0.2rem;
+  }
+
+  .tv-topbar-tab {
+    padding: 0.45rem 0.7rem;
+    font-size: 0.8rem;
+    gap: 0.3rem;
+  }
+
+  .tv-icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+}
+
 @media (max-width: 768px) {
   .tv-topbar {
-    padding: calc(0.5rem + env(safe-area-inset-top, 0px))
-             max(0.75rem, env(safe-area-inset-right, 0px))
+    padding: calc(0.45rem + env(safe-area-inset-top, 0px))
+             max(0.65rem, env(safe-area-inset-right, 0px))
              0.35rem
-             max(0.75rem, env(safe-area-inset-left, 0px));
+             max(0.65rem, env(safe-area-inset-left, 0px));
   }
 
   .tv-topbar-inner {
-    border-radius: 16px;
-    padding: 0.35rem 0.6rem;
-    gap: 0.5rem;
+    border-radius: 18px;
+    padding: 0.35rem 0.55rem;
+    gap: 0.4rem;
+    overflow: hidden;
+  }
+
+  .tv-topbar-brand {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .tv-topbar-nav,
@@ -678,42 +720,45 @@ body.native-player-active .tv-shell {
 
   .tv-topbar-utils-mobile {
     display: flex;
+    gap: 0.25rem;
+    flex-shrink: 0;
   }
 
-  /* Floating Glass Dock na base (Apple Liquid Glass — 6 abas com scroll suave) */
+  .tv-topbar-utils-mobile .tv-icon-btn {
+    width: 38px;
+    height: 38px;
+    font-size: 1rem;
+  }
+
+  /* Floating Glass Dock na base — 6 colunas exatas, nada pula fora do quadro */
   .mobile-glass-dock {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     align-items: center;
-    justify-content: flex-start;
-    gap: 0.25rem;
+    gap: 0.15rem;
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    width: min(calc(100% - 20px), 460px);
-    padding: 0.35rem;
-    border-radius: 999px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    width: min(calc(100vw - 16px), 460px);
+    max-width: calc(100% - 16px);
+    padding: 0.3rem;
+    border-radius: 26px;
     background: var(--liquid-glass-bg-strong);
     backdrop-filter: var(--liquid-glass-blur);
     -webkit-backdrop-filter: var(--liquid-glass-blur);
     border: 1px solid var(--liquid-glass-border);
     box-shadow: var(--liquid-glass-shadow);
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    overflow: hidden;
     z-index: 100;
   }
 
-  .mobile-glass-dock::-webkit-scrollbar {
-    display: none;
-  }
-
   .mobile-dock-btn {
-    flex: 1 0 64px;
-    min-width: 62px;
-    min-height: 48px;
-    padding: 0.35rem 0.45rem;
-    border-radius: 999px;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: 0.3rem 0.12rem;
+    border-radius: 20px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--brand-text-secondary);
@@ -721,26 +766,32 @@ body.native-player-active .tv-shell {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.15rem;
+    gap: 0.12rem;
     cursor: pointer;
+    overflow: hidden;
+  }
+
+  .mobile-dock-btn:focus-visible,
+  .mobile-dock-btn.is-focused {
+    transform: none !important;
   }
 
   .mobile-dock-btn.is-active {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(229, 184, 105, 0.18) 100%);
-    border-color: rgba(255, 255, 255, 0.32);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(229, 184, 105, 0.18) 100%);
+    border-color: rgba(255, 255, 255, 0.35);
     box-shadow: var(--liquid-glass-highlight);
     color: var(--brand-primary);
     font-weight: 700;
   }
 
   .mobile-dock-icon {
-    font-size: 1.1rem;
-    line-height: 1.1;
+    font-size: 1rem;
+    line-height: 1.05;
   }
 
   .mobile-dock-label {
-    font-size: 0.68rem;
-    line-height: 1.1;
+    font-size: 0.62rem;
+    line-height: 1.05;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
