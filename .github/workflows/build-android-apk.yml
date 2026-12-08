@@ -76,6 +76,7 @@ jobs:
           TAG="v1.0.0-latest"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" VortexStream-TV.apk VortexStream-Mobile.apk --clobber
+            gh release edit "$TAG" --latest --title "VORTEX STREAM — Android TV & Celular (APKs Dedicados)"
           else
             gh release create "$TAG" VortexStream-TV.apk VortexStream-Mobile.apk \
               --title "VORTEX STREAM — Android TV & Celular (APKs Dedicados)" \
