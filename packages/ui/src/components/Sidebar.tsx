@@ -41,12 +41,14 @@ const NAV_MAP = new Map<NavSectionId, NavItem>(NAV_ITEMS.map((item) => [item.id,
 interface SidebarProps {
   activeSection: NavSectionId;
   onSelectSection: (section: NavSectionId) => void;
+  onOpenSearch?: () => void;
   connectionStatus?: 'connected' | 'disconnected';
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeSection,
   onSelectSection,
+  onOpenSearch,
   connectionStatus = 'disconnected',
 }) => {
   const desktopPrimary = DESKTOP_PRIMARY_IDS.map((id) => NAV_MAP.get(id)!);
@@ -87,6 +89,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           {/* Atalhos Compactos à Direita (Desktop / Smart TV) */}
           <div className="tv-topbar-utils-desktop">
+            {onOpenSearch && (
+              <button
+                type="button"
+                tabIndex={0}
+                title="Busca Global (Ctrl+K)"
+                aria-label="Busca Global"
+                onClick={onOpenSearch}
+                className="tv-focusable tv-icon-btn"
+              >
+                <span aria-hidden="true">🔍</span>
+              </button>
+            )}
             {desktopUtilities.map((item) => {
               const isActive = item.id === activeSection;
               return (
@@ -124,6 +138,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           {/* Atalhos Rápidos no Topo (Mobile <= 768px) */}
           <div className="tv-topbar-utils-mobile">
+            {onOpenSearch && (
+              <button
+                type="button"
+                tabIndex={0}
+                aria-label="Busca Global"
+                onClick={onOpenSearch}
+                className="tv-focusable tv-icon-btn"
+              >
+                <span aria-hidden="true">🔍</span>
+              </button>
+            )}
             <button
               type="button"
               tabIndex={0}

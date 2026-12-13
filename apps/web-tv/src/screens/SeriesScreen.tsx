@@ -7,7 +7,7 @@ import {
   XtreamSeries,
   XtreamSeriesInfo,
 } from '@iptv/core';
-import { ContentCard } from '@iptv/ui';
+import { ContentCard, useDebouncedValue, VirtualGrid } from '@iptv/ui';
 
 interface SeriesScreenProps {
   client: XtreamCodesClient;
@@ -41,8 +41,6 @@ function normalizeEpisodesMap(
   return result;
 }
 
-const PAGE_SIZE = 24;
-
 export const SeriesScreen: React.FC<SeriesScreenProps> = ({
   client,
   favoriteIds,
@@ -58,7 +56,7 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
   const [selectedCat, setSelectedCat] = useState<string>('ALL');
   const [seriesList, setSeriesList] = useState<XtreamSeries[]>([]);
   const [search, setSearch] = useState('');
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const debouncedSearch = useDebouncedValue(search, 180);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,17 +66,21 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
   const [loadingInfo, setLoadingInfo] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     setLoading(true);
     setError(null);
-    Promise.all([client.getSeriesCategories(), client.getSeries()])
+    Promise.all([
+      client.getSeriesCategories(controller.signal),
+      client.getSeries(undefined, controller.signal),
+    ])
       .then(([cats, list]) => {
         if (!active) return;
         setCategories(Array.isArray(cats) ? cats : []);
         setSeriesList(Array.isArray(list) ? list : []);
       })
       .catch((err: unknown) => {
-        if (!active) return;
+        if (!active || controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Erro ao carregar séries.');
       })
       .finally(() => {
@@ -86,6 +88,7 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [client]);
 
@@ -139,7 +142,7 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
   const isLocked = parentalEnabled && !adultUnlocked;
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return seriesList.filter((s) => {
       const catId = String(s.category_id ?? '');
       if (isLocked) {
@@ -151,7 +154,7 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
       if (q && !(s.name || '').toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [seriesList, selectedCat, search, isLocked, adultCatIds]);
+  }, [seriesList, selectedCat, debouncedSearch, isLocked, adultCatIds]);
 
   if (selectedSeries) {
     const episodesMap = normalizeEpisodesMap(seriesInfo?.episodes);
@@ -387,10 +390,7 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
         <input
           type="search"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           placeholder="Buscar série..."
           className="tv-focusable screen-search-input"
         />
@@ -400,10 +400,7 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
         <button
           type="button"
           className="tv-focusable"
-          onClick={() => {
-            setSelectedCat('ALL');
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onClick={() => setSelectedCat('ALL')}
           style={pillStyle(selectedCat === 'ALL')}
         >
           Todas
@@ -418,14 +415,10 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
               className="tv-focusable"
               onClick={() => {
                 if (isLocked && isAdultCat) {
-                  onRequestUnlock(() => {
-                    setSelectedCat(catId);
-                    setVisibleCount(PAGE_SIZE);
-                  });
+                  onRequestUnlock(() => setSelectedCat(catId));
                   return;
                 }
                 setSelectedCat(catId);
-                setVisibleCount(PAGE_SIZE);
               }}
               style={pillStyle(selectedCat === catId)}
             >
@@ -439,29 +432,24 @@ export const SeriesScreen: React.FC<SeriesScreenProps> = ({
       {loading && <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando séries...</div>}
       {error && <div style={{ color: '#FCA5A5' }}>{error}</div>}
 
-      <div className="content-grid-poster">
-        {filtered.slice(0, visibleCount).map((s) => (
-          <ContentCard
-            key={s.series_id}
-            title={s.name || 'Série sem título'}
-            subtitle={s.rating ? `★ ${s.rating}` : s.genre || 'Série'}
-            imageUrl={s.cover || undefined}
-            aspect="poster"
-            isFavorite={favoriteIds.has(`series:${s.series_id}`)}
-            onSelect={() => openSeries(s)}
-          />
-        ))}
-      </div>
-
-      {visibleCount < filtered.length && (
-        <button
-          type="button"
-          className="tv-focusable"
-          onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-          style={loadMoreStyle}
-        >
-          Carregar mais séries ({filtered.length - visibleCount} restantes)
-        </button>
+      {!loading && filtered.length > 0 && (
+        <VirtualGrid
+          items={filtered}
+          aspect="poster"
+          minColumnWidth={175}
+          mobileColumns={2}
+          getKey={(s) => s.series_id}
+          renderItem={(s) => (
+            <ContentCard
+              title={s.name || 'Série sem título'}
+              subtitle={s.rating ? `★ ${s.rating}` : s.genre || 'Série'}
+              imageUrl={s.cover || undefined}
+              aspect="poster"
+              isFavorite={favoriteIds.has(`series:${s.series_id}`)}
+              onSelect={() => openSeries(s)}
+            />
+          )}
+        />
       )}
     </div>
   );
@@ -519,19 +507,6 @@ const playBtnStyle: React.CSSProperties = {
   backgroundColor: 'var(--brand-primary)',
   color: '#07080C',
   fontWeight: 800,
-  fontSize: 'var(--text-sm)',
-  cursor: 'pointer',
-};
-
-const loadMoreStyle: React.CSSProperties = {
-  alignSelf: 'center',
-  padding: '0.75rem 1.6rem',
-  minHeight: '44px',
-  borderRadius: '999px',
-  border: '1px solid var(--brand-border)',
-  backgroundColor: 'var(--brand-surface-elevated)',
-  color: 'var(--brand-primary)',
-  fontWeight: 700,
   fontSize: 'var(--text-sm)',
   cursor: 'pointer',
 };

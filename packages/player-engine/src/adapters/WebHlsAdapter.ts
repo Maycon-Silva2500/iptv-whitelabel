@@ -1,7 +1,9 @@
 import Hls from 'hls.js';
 import { sanitizeErrorMessage } from '@iptv/core';
 import {
+  computeReconnectDelayMs,
   createInitialSnapshot,
+  evaluateStreamHealth,
   PlayerAdapter,
   PlayerListener,
   PlayerMediaSource,
@@ -18,8 +20,15 @@ export class WebHlsAdapter implements PlayerAdapter {
   protected hls: Hls | null = null;
   protected snapshot: PlayerSnapshot;
   private listeners = new Set<PlayerListener>();
+  private currentSource: PlayerMediaSource | null = null;
   private retryCount = 0;
-  private readonly maxRetries = 3;
+  private readonly maxRetries = 5;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private stallTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastQualitySampleAt = 0;
+  private lastTotalFrames = 0;
+  private estimatedFps = 0;
+  private isDestroyed = false;
   private boundHandlers: Array<[string, EventListener]> = [];
 
   constructor(platform: RuntimePlatform = 'web', adapterName = 'WebHlsAdapter') {
@@ -57,20 +66,34 @@ export class WebHlsAdapter implements PlayerAdapter {
 
     add('playing', () => {
       this.retryCount = 0;
-      this.emit({ status: 'playing', errorMessage: null });
+      this.clearRecoveryTimers();
+      this.emit({ status: 'playing', reconnectAttempt: 0, errorMessage: null });
     });
 
     add('pause', () => {
-      if (this.snapshot.status !== 'ended' && this.snapshot.status !== 'error') {
+      this.clearStallTimer();
+      if (
+        this.snapshot.status !== 'ended' &&
+        this.snapshot.status !== 'error' &&
+        this.snapshot.status !== 'reconnecting'
+      ) {
         this.emit({ status: 'paused' });
       }
     });
 
     add('waiting', () => {
-      this.emit({ status: 'buffering' });
+      if (this.snapshot.status !== 'reconnecting') {
+        this.emit({ status: 'buffering' });
+      }
+      this.armStallWatchdog();
+    });
+
+    add('stalled', () => {
+      this.armStallWatchdog();
     });
 
     add('ended', () => {
+      this.clearRecoveryTimers();
       this.emit({ status: 'ended' });
     });
 
@@ -100,16 +123,75 @@ export class WebHlsAdapter implements PlayerAdapter {
 
     add('timeupdate', () => {
       if (!this.videoEl) return;
+      const nowTime = this.videoEl.currentTime || 0;
       const duration = Number.isFinite(this.videoEl.duration) ? this.videoEl.duration : 0;
       let bufferedPercent = 0;
-      if (duration > 0 && this.videoEl.buffered.length > 0) {
-        const end = this.videoEl.buffered.end(this.videoEl.buffered.length - 1);
-        bufferedPercent = Math.min(100, Math.round((end / duration) * 100));
+      let bufferAheadSec = 0;
+      if (this.videoEl.buffered.length > 0) {
+        for (let i = 0; i < this.videoEl.buffered.length; i += 1) {
+          const start = this.videoEl.buffered.start(i);
+          const end = this.videoEl.buffered.end(i);
+          if (nowTime >= start - 0.5 && nowTime <= end + 0.5) {
+            bufferAheadSec = Math.max(0, Number((end - nowTime).toFixed(1)));
+            break;
+          }
+        }
+        if (duration > 0) {
+          const end = this.videoEl.buffered.end(this.videoEl.buffered.length - 1);
+          bufferedPercent = Math.min(100, Math.round((end / duration) * 100));
+        }
       }
+      let fps = this.estimatedFps;
+      let droppedFrames = 0;
+      const qualityApi = this.videoEl as HTMLVideoElement & {
+        getVideoPlaybackQuality?: () => { totalVideoFrames: number; droppedVideoFrames: number };
+      };
+      if (typeof qualityApi.getVideoPlaybackQuality === 'function') {
+        const q = qualityApi.getVideoPlaybackQuality();
+        droppedFrames = q.droppedVideoFrames || 0;
+        const nowTs = Date.now();
+        if (this.lastQualitySampleAt > 0 && nowTs - this.lastQualitySampleAt >= 900) {
+          const dt = (nowTs - this.lastQualitySampleAt) / 1000;
+          const df = Math.max(0, (q.totalVideoFrames || 0) - this.lastTotalFrames);
+          fps = Math.min(120, Math.round(df / dt));
+          this.estimatedFps = fps;
+          this.lastQualitySampleAt = nowTs;
+          this.lastTotalFrames = q.totalVideoFrames || 0;
+        } else if (this.lastQualitySampleAt === 0) {
+          this.lastQualitySampleAt = nowTs;
+          this.lastTotalFrames = q.totalVideoFrames || 0;
+        }
+      }
+
+      let bitrateKbps = 0;
+      if (this.hls && this.hls.levels.length > 0) {
+        const lvlIdx = this.hls.currentLevel >= 0 ? this.hls.currentLevel : this.hls.loadLevel;
+        const lvl = this.hls.levels[lvlIdx];
+        if (lvl?.bitrate) {
+          bitrateKbps = Math.round(lvl.bitrate / 1000);
+        }
+      }
+
+      const healthLevel = evaluateStreamHealth(
+        this.snapshot.status,
+        bufferAheadSec,
+        this.retryCount
+      );
+
       this.emit({
-        currentTime: this.videoEl.currentTime || 0,
+        currentTime: nowTime,
         duration,
         bufferedPercent,
+        bufferAheadSec,
+        health: {
+          level: healthLevel,
+          width: this.videoEl.videoWidth || 0,
+          height: this.videoEl.videoHeight || 0,
+          fps,
+          bitrateKbps,
+          bufferAheadSec,
+          droppedFrames,
+        },
       });
     });
 
@@ -131,8 +213,80 @@ export class WebHlsAdapter implements PlayerAdapter {
             : code === 4
               ? 'Formato de vídeo não suportado ou fluxo indisponível.'
               : 'Não foi possível reproduzir o vídeo.';
+
+      if (code === 2 && this.scheduleSmartReconnect(reason)) {
+        return;
+      }
       this.emit({ status: 'error', errorMessage: reason });
     });
+  }
+
+  private clearStallTimer(): void {
+    if (this.stallTimer !== null) {
+      clearTimeout(this.stallTimer);
+      this.stallTimer = null;
+    }
+  }
+
+  private clearRecoveryTimers(): void {
+    this.clearStallTimer();
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private armStallWatchdog(): void {
+    if (this.isDestroyed || !this.currentSource || this.stallTimer !== null) return;
+    this.stallTimer = setTimeout(() => {
+      this.stallTimer = null;
+      if (this.isDestroyed || !this.videoEl || this.videoEl.paused) return;
+      if (this.snapshot.status === 'buffering') {
+        this.scheduleSmartReconnect('Conexão instável — recuperando buffer...');
+      }
+    }, 12000);
+  }
+
+  private scheduleSmartReconnect(fallbackReason: string): boolean {
+    if (this.isDestroyed || !this.currentSource || this.retryCount >= this.maxRetries) {
+      return false;
+    }
+    this.clearRecoveryTimers();
+    this.retryCount += 1;
+    const attempt = this.retryCount;
+    const delayMs = computeReconnectDelayMs(attempt);
+
+    this.emit({
+      status: 'reconnecting',
+      reconnectAttempt: attempt,
+      errorMessage: null,
+    });
+
+    const sourceSnapshot = this.currentSource;
+    const resumeTime = !sourceSnapshot.isLive
+      ? Math.max(0, this.videoEl?.currentTime ?? this.snapshot.currentTime)
+      : undefined;
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.isDestroyed || !this.videoEl || !this.currentSource) return;
+      void this.loadInternal(
+        {
+          ...sourceSnapshot,
+          startPositionSec: resumeTime ?? sourceSnapshot.startPositionSec,
+        },
+        true
+      ).catch(() => {
+        if (!this.scheduleSmartReconnect(fallbackReason)) {
+          this.emit({
+            status: 'error',
+            errorMessage: sanitizeErrorMessage(fallbackReason),
+          });
+        }
+      });
+    }, delayMs);
+
+    return true;
   }
 
   private detachVideoEvents(): void {
@@ -204,24 +358,35 @@ export class WebHlsAdapter implements PlayerAdapter {
   }
 
   async load(source: PlayerMediaSource): Promise<void> {
+    this.retryCount = 0;
+    return this.loadInternal(source, false);
+  }
+
+  private async loadInternal(source: PlayerMediaSource, isReconnect: boolean): Promise<void> {
     if (!this.videoEl) {
       throw new Error('Elemento de vídeo não anexado ao player.');
     }
 
+    this.clearRecoveryTimers();
     this.destroyHls();
-    this.retryCount = 0;
+    this.currentSource = source;
 
-    this.videoEl.playbackRate = 1;
+    if (!isReconnect) {
+      this.videoEl.playbackRate = 1;
+    }
+
     this.emit({
-      status: 'loading',
+      status: isReconnect ? 'reconnecting' : 'loading',
       isLive: source.isLive,
       currentTime: source.startPositionSec ?? 0,
-      duration: 0,
+      duration: isReconnect ? this.snapshot.duration : 0,
       bufferedPercent: 0,
-      playbackRate: 1,
-      audioTracks: [],
-      subtitleTracks: [],
-      qualityLevels: [],
+      bufferAheadSec: 0,
+      reconnectAttempt: isReconnect ? this.retryCount : 0,
+      playbackRate: isReconnect ? this.snapshot.playbackRate : 1,
+      audioTracks: isReconnect ? this.snapshot.audioTracks : [],
+      subtitleTracks: isReconnect ? this.snapshot.subtitleTracks : [],
+      qualityLevels: isReconnect ? this.snapshot.qualityLevels : [],
       errorMessage: null,
     });
 
@@ -231,9 +396,14 @@ export class WebHlsAdapter implements PlayerAdapter {
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: source.isLive,
-        backBufferLength: 30,
-        maxBufferLength: 30,
-        maxMaxBufferLength: 60,
+        startFragPrefetch: true,
+        backBufferLength: 20,
+        maxBufferLength: 20,
+        maxMaxBufferLength: 45,
+        liveSyncDurationCount: 2,
+        fragLoadingMaxRetry: 4,
+        manifestLoadingMaxRetry: 4,
+        levelLoadingMaxRetry: 4,
         startPosition: source.isLive ? -1 : (source.startPositionSec ?? -1),
       });
 
@@ -258,24 +428,23 @@ export class WebHlsAdapter implements PlayerAdapter {
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
 
-        if (this.retryCount < this.maxRetries) {
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && this.retryCount < 2) {
           this.retryCount += 1;
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            hls.startLoad();
-            return;
-          }
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError();
-            return;
-          }
+          hls.recoverMediaError();
+          return;
+        }
+
+        const reason = sanitizeErrorMessage(
+          data.details || 'Falha na reprodução do stream HLS.'
+        );
+        if (this.scheduleSmartReconnect(reason)) {
+          return;
         }
 
         this.destroyHls();
         this.emit({
           status: 'error',
-          errorMessage: sanitizeErrorMessage(
-            data.details || 'Falha fatal na reprodução do stream HLS.'
-          ),
+          errorMessage: reason,
         });
       });
 
@@ -392,6 +561,9 @@ export class WebHlsAdapter implements PlayerAdapter {
   }
 
   stop(): void {
+    this.clearRecoveryTimers();
+    this.currentSource = null;
+    this.retryCount = 0;
     this.destroyHls();
     if (this.videoEl) {
       this.videoEl.pause();
@@ -403,11 +575,14 @@ export class WebHlsAdapter implements PlayerAdapter {
       currentTime: 0,
       duration: 0,
       bufferedPercent: 0,
+      bufferAheadSec: 0,
+      reconnectAttempt: 0,
       errorMessage: null,
     });
   }
 
   destroy(): void {
+    this.isDestroyed = true;
     this.stop();
     this.detachVideoEvents();
     this.videoEl = null;

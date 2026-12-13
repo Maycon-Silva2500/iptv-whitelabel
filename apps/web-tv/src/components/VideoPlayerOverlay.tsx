@@ -6,9 +6,11 @@ import {
   PlayerAdapter,
   PlayerMediaSource,
   PlayerSnapshot,
+  StreamHealthLevel,
   VideoAspectMode,
 } from '@iptv/player-engine';
 import { TvRemoteAction, useDpadNavigation } from '@iptv/ui';
+import { AmbientGlow } from './AmbientGlow';
 
 export interface ActivePlaybackItem {
   id: string;
@@ -27,10 +29,17 @@ interface VideoPlayerOverlayProps {
   client?: XtreamCodesClient | null;
   quickChannels?: XtreamLiveStream[];
   onSelectChannel?: (channel: XtreamLiveStream) => void;
+  onOpenMultiView?: () => void;
   onClose: () => void;
   onToggleFavorite: () => void;
   onProgressSave: (positionSec: number, durationSec: number) => void;
 }
+
+const HEALTH_META: Record<StreamHealthLevel, { color: string; label: string }> = {
+  good: { color: '#34D399', label: 'Estável' },
+  fair: { color: '#FBBF24', label: 'Oscilando' },
+  poor: { color: '#F87171', label: 'Instável' },
+};
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const ASPECT_MODES: { mode: VideoAspectMode; label: string }[] = [
@@ -56,6 +65,7 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
   client,
   quickChannels = [],
   onSelectChannel,
+  onOpenMultiView,
   onClose,
   onToggleFavorite,
   onProgressSave,
@@ -64,6 +74,7 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const adapterRef = useRef<PlayerAdapter | null>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const zappingTimerRef = useRef<number | null>(null);
   const fetchedEpgIdsRef = useRef<Set<number>>(new Set());
   const isScrubbingRef = useRef(false);
 
@@ -71,11 +82,114 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
   const [osdVisible, setOsdVisible] = useState(true);
   const [showTracksPanel, setShowTracksPanel] = useState(false);
   const [showChannelDrawer, setShowChannelDrawer] = useState(false);
+  const [showTechInfo, setShowTechInfo] = useState(false);
+  const [ambientGlowEnabled, setAmbientGlowEnabled] = useState(false);
+  const [zappingVisible, setZappingVisible] = useState(false);
   const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [nowPlayingByStream, setNowPlayingByStream] = useState<Record<number, DecodedEpgEntry | null>>({});
+
+  const toggleBrowserFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    const target = overlayRef.current;
+    if (!target || typeof target.requestFullscreen !== 'function') return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    } else {
+      void target.requestFullscreen().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const canShowQuickChannels =
     item.contentType === 'live' && quickChannels.length > 0 && Boolean(onSelectChannel);
+
+  const currentChannelIdx = canShowQuickChannels
+    ? quickChannels.findIndex((c) => String(c.stream_id) === String(item.streamId))
+    : -1;
+  const prevChannel =
+    canShowQuickChannels && quickChannels.length > 1 && currentChannelIdx >= 0
+      ? quickChannels[(currentChannelIdx - 1 + quickChannels.length) % quickChannels.length]
+      : null;
+  const nextChannel =
+    canShowQuickChannels && quickChannels.length > 1 && currentChannelIdx >= 0
+      ? quickChannels[(currentChannelIdx + 1) % quickChannels.length]
+      : null;
+
+  const triggerZapping = useCallback(
+    (delta: -1 | 1) => {
+      if (!canShowQuickChannels || quickChannels.length <= 1 || !onSelectChannel) return;
+      const baseIdx = currentChannelIdx >= 0 ? currentChannelIdx : 0;
+      const targetIdx = (baseIdx + delta + quickChannels.length) % quickChannels.length;
+      const targetChannel = quickChannels[targetIdx];
+      if (!targetChannel) return;
+
+      onSelectChannel(targetChannel);
+      setZappingVisible(true);
+      if (zappingTimerRef.current !== null) {
+        window.clearTimeout(zappingTimerRef.current);
+      }
+      zappingTimerRef.current = window.setTimeout(() => {
+        setZappingVisible(false);
+        zappingTimerRef.current = null;
+      }, 3600);
+    },
+    [canShowQuickChannels, currentChannelIdx, onSelectChannel, quickChannels]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (zappingTimerRef.current !== null) {
+        window.clearTimeout(zappingTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Pré-carregamento leve de EPG para o canal atual, anterior e próximo (Zapping Inteligente)
+  useEffect(() => {
+    if (!client || item.contentType !== 'live') return;
+    let active = true;
+
+    const candidates: number[] = [];
+    const activeId = Number(item.streamId);
+    if (Number.isFinite(activeId)) candidates.push(activeId);
+    if (prevChannel) candidates.push(prevChannel.stream_id);
+    if (nextChannel) candidates.push(nextChannel.stream_id);
+
+    const toFetch = candidates.filter((id) => !fetchedEpgIdsRef.current.has(id));
+    if (toFetch.length === 0) return;
+    toFetch.forEach((id) => fetchedEpgIdsRef.current.add(id));
+
+    void Promise.all(
+      toFetch.map(async (streamId) => {
+        try {
+          const entries = await client.getShortEpg(streamId, 1);
+          return [streamId, entries[0] ?? null] as const;
+        } catch {
+          return [streamId, null] as const;
+        }
+      })
+    ).then((results) => {
+      if (!active) return;
+      setNowPlayingByStream((prev) => {
+        const next = { ...prev };
+        for (const [id, entry] of results) {
+          next[id] = entry;
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [client, item.contentType, item.streamId, prevChannel, nextChannel]);
 
   const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -274,11 +388,42 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
     [handleTogglePlay, onClose, revealOsd]
   );
 
-  // Acorda o OSD e trata setas do controle remoto quando o OSD estiver oculto
+  // Atalhos universais de teclado/controle remoto (Space, M, F, setas, OK)
   useEffect(() => {
     const handleRemoteArrows = (event: KeyboardEvent) => {
+      const targetTag = (event.target as HTMLElement | null)?.tagName?.toLowerCase();
+      const inTextInput = targetTag === 'input' && (event.target as HTMLInputElement).type !== 'range';
+      if (inTextInput || targetTag === 'textarea') return;
+
       const key = event.key;
       const code = event.keyCode;
+      const lower = key.toLowerCase();
+
+      // Atalhos universais: Space (Play/Pause), M (Mudo), F (Tela Cheia)
+      if (key === ' ' || code === 32) {
+        event.preventDefault();
+        event.stopPropagation();
+        handleTogglePlay();
+        return;
+      }
+
+      if (lower === 'm') {
+        event.preventDefault();
+        event.stopPropagation();
+        revealOsd();
+        const muted = adapterRef.current?.getSnapshot().muted ?? false;
+        adapterRef.current?.setMuted(!muted);
+        return;
+      }
+
+      if (lower === 'f') {
+        event.preventDefault();
+        event.stopPropagation();
+        revealOsd();
+        toggleBrowserFullscreen();
+        return;
+      }
+
       const isLeft = key === 'ArrowLeft' || code === 37;
       const isRight = key === 'ArrowRight' || code === 39;
       const isUp = key === 'ArrowUp' || code === 38;
@@ -290,10 +435,20 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
       if (!osdVisible) {
         event.preventDefault();
         event.stopPropagation();
+
+        // Zapping inteligente em TV ao Vivo com setas cima/baixo
+        if (item.source.isLive && canShowQuickChannels && quickChannels.length > 1 && (isUp || isDown)) {
+          triggerZapping(isUp ? -1 : 1);
+          return;
+        }
+
         revealOsd();
 
         if (!item.source.isLive && (isLeft || isRight)) {
           adapterRef.current?.seekRelative(isRight ? 15 : -15);
+        } else if (!item.source.isLive && (isUp || isDown)) {
+          const curVol = adapterRef.current?.getSnapshot().volume ?? 1;
+          adapterRef.current?.setVolume(curVol + (isUp ? 0.1 : -0.1));
         }
 
         window.requestAnimationFrame(() => {
@@ -313,7 +468,18 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
 
     window.addEventListener('keydown', handleRemoteArrows, true);
     return () => window.removeEventListener('keydown', handleRemoteArrows, true);
-  }, [osdVisible, item.source.isLive, revealOsd, showChannelDrawer, showTracksPanel]);
+  }, [
+    osdVisible,
+    item.source.isLive,
+    canShowQuickChannels,
+    quickChannels.length,
+    triggerZapping,
+    handleTogglePlay,
+    toggleBrowserFullscreen,
+    revealOsd,
+    showChannelDrawer,
+    showTracksPanel,
+  ]);
 
   useDpadNavigation({
     enabled: true,
@@ -380,21 +546,126 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
       }}
     >
       {!isNativeSurface && (
-        <video
-          ref={videoRef}
-          playsInline
-          autoPlay
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: currentAspectMode,
-            backgroundColor: '#000',
-          }}
-        />
+        <>
+          <AmbientGlow videoRef={videoRef} enabled={ambientGlowEnabled} />
+          <video
+            ref={videoRef}
+            playsInline
+            autoPlay
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              width: '100%',
+              height: '100%',
+              objectFit: currentAspectMode,
+              backgroundColor: ambientGlowEnabled ? 'transparent' : '#000',
+            }}
+          />
+        </>
       )}
 
-      {/* Indicador de carregamento / buffering */}
-      {(snapshot?.status === 'loading' || snapshot?.status === 'buffering') && (
+      {/* Mini-EPG Flutuante de Zapping Inteligente */}
+      {zappingVisible && item.contentType === 'live' && canShowQuickChannels && (
+        <div
+          aria-live="polite"
+          style={{
+            position: 'absolute',
+            left: '50%',
+            bottom: 'calc(var(--safe-area-y) + 1.5rem)',
+            transform: 'translateX(-50%)',
+            zIndex: 15,
+            width: 'min(92vw, 680px)',
+            padding: '0.85rem 1.15rem',
+            borderRadius: '20px',
+            background: 'var(--liquid-glass-bg-strong, rgba(14, 17, 24, 0.9))',
+            backdropFilter: 'var(--liquid-glass-blur, blur(24px) saturate(180%))',
+            border: '1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.22))',
+            boxShadow: '0 20px 44px rgba(0, 0, 0, 0.65)',
+            display: 'grid',
+            gridTemplateColumns: '1fr 1.6fr 1fr',
+            alignItems: 'center',
+            gap: '0.75rem',
+            pointerEvents: 'none',
+          }}
+        >
+          <div style={{ minWidth: 0, opacity: 0.68 }}>
+            <div style={{ fontSize: '0.68rem', color: 'var(--brand-text-secondary)', fontWeight: 700 }}>
+              ▲ ANTERIOR
+            </div>
+            <div
+              style={{
+                fontSize: 'var(--text-xs)',
+                fontWeight: 600,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {prevChannel?.name || '—'}
+            </div>
+          </div>
+
+          <div
+            style={{
+              minWidth: 0,
+              textAlign: 'center',
+              padding: '0.35rem 0.65rem',
+              borderRadius: '14px',
+              backgroundColor: 'rgba(229, 184, 105, 0.14)',
+              border: '1px solid rgba(229, 184, 105, 0.35)',
+            }}
+          >
+            <div
+              style={{
+                fontSize: 'var(--text-sm)',
+                fontWeight: 800,
+                color: 'var(--brand-primary)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {item.source.title}
+            </div>
+            <div
+              style={{
+                fontSize: '0.72rem',
+                color: 'var(--brand-text-secondary)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                marginTop: '0.15rem',
+              }}
+            >
+              {nowPlayingByStream[Number(item.streamId)]
+                ? `${nowPlayingByStream[Number(item.streamId)]?.startLabel} • ${nowPlayingByStream[Number(item.streamId)]?.title}`
+                : 'Zapping ao vivo'}
+            </div>
+          </div>
+
+          <div style={{ minWidth: 0, textAlign: 'right', opacity: 0.68 }}>
+            <div style={{ fontSize: '0.68rem', color: 'var(--brand-text-secondary)', fontWeight: 700 }}>
+              PRÓXIMO ▼
+            </div>
+            <div
+              style={{
+                fontSize: 'var(--text-xs)',
+                fontWeight: 600,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {nextChannel?.name || '—'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Indicador de carregamento / buffering / Smart Reconnect */}
+      {(snapshot?.status === 'loading' ||
+        snapshot?.status === 'buffering' ||
+        snapshot?.status === 'reconnecting') && (
         <div
           style={{
             position: 'absolute',
@@ -404,14 +675,18 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
             padding: '0.9rem 1.65rem',
             borderRadius: '999px',
             backgroundColor: 'var(--glass-bg-strong, rgba(17, 19, 26, 0.88))',
-            backdropFilter: 'blur(var(--glass-blur, 18px))',
+            backdropFilter: 'blur(var(--glass-blur, 14px))',
             border: '1px solid var(--glass-border, var(--brand-border))',
             color: 'var(--brand-primary)',
             fontWeight: 700,
             fontSize: 'var(--text-sm)',
           }}
         >
-          {snapshot.status === 'loading' ? 'Conectando ao stream...' : 'Carregando buffer...'}
+          {snapshot.status === 'loading'
+            ? 'Conectando ao stream...'
+            : snapshot.status === 'reconnecting'
+              ? `Reconectando automaticamente (${snapshot.reconnectAttempt || 1}/5)...`
+              : 'Carregando buffer...'}
         </div>
       )}
 
@@ -464,6 +739,7 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
         style={{
           position: 'absolute',
           inset: 0,
+          zIndex: 5,
           pointerEvents: osdVisible || showChannelDrawer || showTracksPanel ? 'auto' : 'none',
           opacity: osdVisible || showChannelDrawer || showTracksPanel ? 1 : 0,
           transition: 'opacity 240ms ease',
@@ -508,6 +784,45 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
               >
                 {item.source.title}
               </h2>
+              {snapshot?.health && (
+                <button
+                  type="button"
+                  data-player-control="true"
+                  className="tv-focusable"
+                  title="Ver informações técnicas do stream"
+                  onClick={() => setShowTechInfo((v) => !v)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    padding: '0.25rem 0.65rem',
+                    borderRadius: '999px',
+                    border: '1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.2))',
+                    background: 'var(--liquid-glass-bg-strong, rgba(17, 19, 26, 0.78))',
+                    color: 'var(--brand-text-primary)',
+                    fontSize: 'var(--text-xs)',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '8px',
+                      height: '8px',
+                      borderRadius: '50%',
+                      backgroundColor: HEALTH_META[snapshot.health.level].color,
+                      boxShadow: `0 0 8px ${HEALTH_META[snapshot.health.level].color}`,
+                    }}
+                  />
+                  <span>{HEALTH_META[snapshot.health.level].label}</span>
+                  {snapshot.health.height > 0 && (
+                    <span style={{ color: 'var(--brand-text-secondary)', fontWeight: 600 }}>
+                      {snapshot.health.height}p
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
             {item.source.subtitle && (
               <p
@@ -522,6 +837,48 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
               >
                 {item.source.subtitle}
               </p>
+            )}
+            {showTechInfo && snapshot?.health && (
+              <div
+                data-player-control="true"
+                style={{
+                  marginTop: '0.55rem',
+                  display: 'inline-flex',
+                  flexWrap: 'wrap',
+                  gap: '0.65rem',
+                  padding: '0.55rem 0.85rem',
+                  borderRadius: '14px',
+                  background: 'var(--liquid-glass-bg-strong, rgba(14, 17, 24, 0.88))',
+                  backdropFilter: 'var(--liquid-glass-blur, blur(20px))',
+                  border: '1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.18))',
+                  fontSize: '0.74rem',
+                  color: 'var(--brand-text-secondary)',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                <span>
+                  <strong style={{ color: 'var(--brand-text-primary)' }}>Resolução:</strong>{' '}
+                  {snapshot.health.width > 0
+                    ? `${snapshot.health.width}x${snapshot.health.height}`
+                    : 'Auto'}
+                </span>
+                <span>
+                  <strong style={{ color: 'var(--brand-text-primary)' }}>FPS:</strong>{' '}
+                  {snapshot.health.fps > 0 ? snapshot.health.fps : '—'}
+                </span>
+                <span>
+                  <strong style={{ color: 'var(--brand-text-primary)' }}>Bitrate:</strong>{' '}
+                  {snapshot.health.bitrateKbps > 0 ? `${snapshot.health.bitrateKbps} kbps` : '—'}
+                </span>
+                <span>
+                  <strong style={{ color: 'var(--brand-text-primary)' }}>Buffer:</strong>{' '}
+                  {snapshot.health.bufferAheadSec.toFixed(1)}s
+                </span>
+                <span>
+                  <strong style={{ color: 'var(--brand-text-primary)' }}>Drops:</strong>{' '}
+                  {snapshot.health.droppedFrames}
+                </span>
+              </div>
             )}
           </div>
 
@@ -551,6 +908,17 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
                 style={showChannelDrawer ? primaryBtnStyle : secondaryBtnStyle}
               >
                 ☰ Canais
+              </button>
+            )}
+            {item.contentType === 'live' && !isNativeSurface && onOpenMultiView && (
+              <button
+                type="button"
+                aria-label="Abrir modo Multi-Tela"
+                className="tv-focusable"
+                onClick={onOpenMultiView}
+                style={secondaryBtnStyle}
+              >
+                ⊞ Multi-Tela
               </button>
             )}
             <button
@@ -728,6 +1096,31 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
                 <span style={statusPillStyle}>Nenhuma faixa de legenda embutida</span>
               )}
             </div>
+
+            {/* Extras (Modo Ambiente e Info Técnica) */}
+            <div>
+              <div style={panelSectionLabelStyle}>Recursos Avançados</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                {!isNativeSurface && (
+                  <button
+                    type="button"
+                    className="tv-focusable"
+                    onClick={() => setAmbientGlowEnabled((v) => !v)}
+                    style={ambientGlowEnabled ? primaryBtnStyle : secondaryBtnStyle}
+                  >
+                    {ambientGlowEnabled ? '✦ Ambient Glow: Ligado' : '✦ Ambient Glow: Desligado'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="tv-focusable"
+                  onClick={() => setShowTechInfo((v) => !v)}
+                  style={showTechInfo ? primaryBtnStyle : secondaryBtnStyle}
+                >
+                  {showTechInfo ? '📊 Info Técnica: Visível' : '📊 Info Técnica'}
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -830,6 +1223,29 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
                 {snapshot?.status === 'playing' ? '⏸ Pausar' : '▶ Reproduzir'}
               </button>
 
+              {item.source.isLive && canShowQuickChannels && quickChannels.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Canal anterior"
+                    className="tv-focusable"
+                    onClick={() => triggerZapping(-1)}
+                    style={secondaryBtnStyle}
+                  >
+                    ▲ Anterior
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Próximo canal"
+                    className="tv-focusable"
+                    onClick={() => triggerZapping(1)}
+                    style={secondaryBtnStyle}
+                  >
+                    ▼ Próximo
+                  </button>
+                </>
+              )}
+
               {!item.source.isLive && (
                 <>
                   <button
@@ -861,18 +1277,32 @@ export const VideoPlayerOverlay: React.FC<VideoPlayerOverlayProps> = ({
               </button>
             </div>
 
-            <button
-              type="button"
-              aria-label="Ajustes de velocidade, proporção, áudio e legendas"
-              className="tv-focusable"
-              onClick={() => {
-                setShowChannelDrawer(false);
-                setShowTracksPanel((v) => !v);
-              }}
-              style={showTracksPanel ? primaryBtnStyle : secondaryBtnStyle}
-            >
-              ⚙ Ajustes
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {!isNativeSurface && (
+                <button
+                  type="button"
+                  aria-label={isFullscreen ? 'Sair da tela cheia' : 'Expandir tela cheia'}
+                  className="tv-focusable"
+                  onClick={toggleBrowserFullscreen}
+                  style={secondaryBtnStyle}
+                >
+                  {isFullscreen ? '🗗 Normal' : '⛶ Tela Cheia'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                aria-label="Ajustes de velocidade, proporção, áudio e legendas"
+                className="tv-focusable"
+                onClick={() => {
+                  setShowChannelDrawer(false);
+                  setShowTracksPanel((v) => !v);
+                }}
+                style={showTracksPanel ? primaryBtnStyle : secondaryBtnStyle}
+              >
+                ⚙ Ajustes
+              </button>
+            </div>
           </div>
         </div>
       </div>

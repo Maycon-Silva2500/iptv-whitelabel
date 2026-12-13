@@ -24,6 +24,8 @@ import {
 import { LoginPanel, LoginSubmitPayload } from './components/LoginPanel';
 import { ParentalPinModal } from './components/ParentalPinModal';
 import { ActivePlaybackItem, VideoPlayerOverlay } from './components/VideoPlayerOverlay';
+import { CommandPalette } from './components/CommandPalette';
+import { MultiViewOverlay } from './components/MultiViewOverlay';
 import { HomeScreen } from './screens/HomeScreen';
 import { LiveTvScreen } from './screens/LiveTvScreen';
 import { MoviesScreen } from './screens/MoviesScreen';
@@ -86,6 +88,9 @@ export const App: React.FC = () => {
   const [history, setHistory] = useState<WatchHistoryItem[]>(() => library.getHistory());
   const [activePlayback, setActivePlayback] = useState<ActivePlaybackItem | null>(null);
   const [quickChannels, setQuickChannels] = useState<XtreamLiveStream[]>([]);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [multiViewChannels, setMultiViewChannels] = useState<XtreamLiveStream[] | null>(null);
+  const [multiViewInitialChannel, setMultiViewInitialChannel] = useState<XtreamLiveStream | undefined>(undefined);
   const screenBackHandlerRef = useRef<(() => boolean) | null>(null);
 
   const [availableUpdate, setAvailableUpdate] = useState<RemoteApkVersion | null>(null);
@@ -265,9 +270,23 @@ export const App: React.FC = () => {
     };
   }, [storage, connectWithCredentials]);
 
+  // Atalho global Ctrl+K / Cmd+K para Busca Global Instantânea (Command Palette)
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (!client || !authInfo || showSplash) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setCommandPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown, true);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown, true);
+  }, [client, authInfo, showSplash]);
+
   // Navegação global D-Pad quando o player fullscreen não está aberto
   useDpadNavigation({
-    enabled: !showSplash && !activePlayback,
+    enabled: !showSplash && !activePlayback && !commandPaletteOpen && !multiViewChannels,
     onBack:
       client && authInfo && activeSection !== 'home'
         ? () => {
@@ -470,6 +489,9 @@ export const App: React.FC = () => {
     setAuthInfo(null);
     setActivePlayback(null);
     setQuickChannels([]);
+    setCommandPaletteOpen(false);
+    setMultiViewChannels(null);
+    setMultiViewInitialChannel(undefined);
     setAdultUnlocked(false);
     setActiveSection('home');
   }, [storage, client]);
@@ -651,6 +673,7 @@ export const App: React.FC = () => {
       <TvShell
         activeSection={activeSection}
         onSelectSection={setActiveSection}
+        onOpenSearch={() => setCommandPaletteOpen(true)}
         connectionStatus="connected"
       >
         {activeSection === 'home' && (
@@ -677,6 +700,10 @@ export const App: React.FC = () => {
             adultUnlocked={adultUnlocked}
             onRequestUnlock={handleRequestAdultUnlock}
             onPlayChannel={handlePlayChannel}
+            onOpenMultiView={(channels) => {
+              setMultiViewInitialChannel(channels[0]);
+              setMultiViewChannels(channels);
+            }}
           />
         )}
 
@@ -818,12 +845,62 @@ export const App: React.FC = () => {
         }}
       />
 
+      {commandPaletteOpen && (
+        <CommandPalette
+          client={client}
+          parentalLocked={parentalEnabled && !adultUnlocked}
+          onClose={() => setCommandPaletteOpen(false)}
+          onPlayChannel={(ch, list) => {
+            setCommandPaletteOpen(false);
+            handlePlayChannel(ch, list);
+          }}
+          onPlayMovie={(movie) => {
+            setCommandPaletteOpen(false);
+            handlePlayMovie(movie);
+          }}
+          onOpenSeriesSection={() => {
+            setCommandPaletteOpen(false);
+            setActiveSection('series');
+          }}
+        />
+      )}
+
+      {multiViewChannels && multiViewChannels.length > 0 && (
+        <MultiViewOverlay
+          client={client}
+          channels={multiViewChannels}
+          initialChannel={multiViewInitialChannel}
+          onExpandChannel={(ch) => {
+            const list = multiViewChannels;
+            setMultiViewChannels(null);
+            setMultiViewInitialChannel(undefined);
+            handlePlayChannel(ch, list);
+          }}
+          onClose={() => {
+            setMultiViewChannels(null);
+            setMultiViewInitialChannel(undefined);
+          }}
+        />
+      )}
+
       {activePlayback && (
         <VideoPlayerOverlay
           item={activePlayback}
           client={client}
           quickChannels={quickChannels}
           onSelectChannel={(ch) => handlePlayChannel(ch)}
+          onOpenMultiView={
+            activePlayback.contentType === 'live' && quickChannels.length >= 2
+              ? () => {
+                  const current = quickChannels.find(
+                    (c) => String(c.stream_id) === String(activePlayback.streamId)
+                  );
+                  setActivePlayback(null);
+                  setMultiViewInitialChannel(current ?? quickChannels[0]);
+                  setMultiViewChannels(quickChannels);
+                }
+              : undefined
+          }
           onClose={() => setActivePlayback(null)}
           onProgressSave={handleProgressSave}
           onToggleFavorite={() => {

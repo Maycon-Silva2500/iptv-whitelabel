@@ -1,4 +1,5 @@
 import { MemoryCache } from './cache';
+import { IndexedDbCatalogCache } from './indexedDbCache';
 import {
   DecodedEpgEntry,
   XtreamAuthResponse,
@@ -17,6 +18,7 @@ export interface XtreamClientOptions {
   timeoutMs?: number;
   cacheTtlMs?: number;
   fetchImpl?: typeof fetch;
+  enablePersistentCache?: boolean;
 }
 
 interface AndroidNativeHttpBridge {
@@ -30,12 +32,27 @@ interface AndroidNativeHttpEnvelope {
   error?: string;
 }
 
+const PERSISTENT_ACTIONS = new Set([
+  'get_live_categories',
+  'get_live_streams',
+  'get_vod_categories',
+  'get_vod_streams',
+  'get_vod_info',
+  'get_series_categories',
+  'get_series',
+  'get_series_info',
+]);
+
 export class XtreamCodesClient {
   private readonly baseUrl: string;
   private readonly username: string;
   private readonly password: string;
   private readonly timeoutMs: number;
+  private readonly cacheTtlMs: number;
   private readonly cache: MemoryCache<unknown>;
+  private readonly persistentCache: IndexedDbCatalogCache | null;
+  private readonly inFlight = new Map<string, Promise<unknown>>();
+  private readonly activeControllers = new Set<AbortController>();
   private readonly fetchImpl: typeof fetch;
   private readonly hasCustomFetch: boolean;
 
@@ -49,9 +66,14 @@ export class XtreamCodesClient {
     }
 
     this.timeoutMs = options.timeoutMs ?? 15000;
-    this.cache = new MemoryCache(80, options.cacheTtlMs ?? 5 * 60 * 1000);
+    this.cacheTtlMs = options.cacheTtlMs ?? 5 * 60 * 1000;
+    this.cache = new MemoryCache(120, this.cacheTtlMs);
     this.hasCustomFetch = Boolean(options.fetchImpl);
     this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
+    this.persistentCache =
+      options.enablePersistentCache === false
+        ? null
+        : new IndexedDbCatalogCache(this.cacheTtlMs);
   }
 
   getServerOrigin(): string {
@@ -78,19 +100,14 @@ export class XtreamCodesClient {
     return url.toString();
   }
 
-  private async request<T>(
-    action?: string,
-    params?: Record<string, string | number | undefined>,
-    useCache = true
+  private async fetchFromNetwork<T>(
+    action: string | undefined,
+    params: Record<string, string | number | undefined> | undefined,
+    cacheKey: string,
+    persistentKey: string | null,
+    useCache: boolean,
+    externalSignal?: AbortSignal
   ): Promise<T> {
-    const cacheKey = `${action ?? 'auth'}::${JSON.stringify(params ?? {})}`;
-    if (useCache) {
-      const cached = this.cache.get(cacheKey);
-      if (cached !== undefined) {
-        return cached as T;
-      }
-    }
-
     const apiUrl = this.buildApiUrl(action, params);
 
     // No APK Android carregando OTA via HTTPS, usa ponte HTTP nativa livre de CORS
@@ -112,6 +129,9 @@ export class XtreamCodesClient {
           const data = JSON.parse(envelope.body ?? '') as T;
           if (useCache) {
             this.cache.set(cacheKey, data);
+            if (persistentKey && this.persistentCache) {
+              void this.persistentCache.set(persistentKey, data, this.cacheTtlMs);
+            }
           }
           return data;
         } catch (error) {
@@ -121,6 +141,16 @@ export class XtreamCodesClient {
     }
 
     const controller = new AbortController();
+    this.activeControllers.add(controller);
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
     try {
@@ -139,16 +169,93 @@ export class XtreamCodesClient {
       const data = (await response.json()) as T;
       if (useCache) {
         this.cache.set(cacheKey, data);
+        if (persistentKey && this.persistentCache) {
+          void this.persistentCache.set(persistentKey, data, this.cacheTtlMs);
+        }
       }
       return data;
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new Error('Tempo limite excedido ao conectar ao servidor Xtream Codes.');
+        throw new Error(
+          externalSignal?.aborted
+            ? 'Requisição cancelada.'
+            : 'Tempo limite excedido ao conectar ao servidor Xtream Codes.'
+        );
       }
       throw new Error(sanitizeErrorMessage(error, 'Falha ao consultar servidor Xtream Codes.'));
     } finally {
       clearTimeout(timer);
+      this.activeControllers.delete(controller);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
     }
+  }
+
+  private async request<T>(
+    action?: string,
+    params?: Record<string, string | number | undefined>,
+    useCache = true,
+    externalSignal?: AbortSignal
+  ): Promise<T> {
+    const cacheKey = `${action ?? 'auth'}::${JSON.stringify(params ?? {})}`;
+    const persistentKey =
+      useCache && action && PERSISTENT_ACTIONS.has(action)
+        ? `${this.baseUrl}::${cacheKey}`
+        : null;
+
+    if (useCache) {
+      const memCached = this.cache.get(cacheKey);
+      if (memCached !== undefined) {
+        return memCached as T;
+      }
+
+      // Stale-While-Revalidate via IndexedDB (abertura instantânea do catálogo)
+      if (persistentKey && this.persistentCache) {
+        const hit = await this.persistentCache.get<T>(persistentKey);
+        if (hit) {
+          this.cache.set(cacheKey, hit.value);
+          if (hit.isStale && !this.inFlight.has(cacheKey)) {
+            const bgPromise = this.fetchFromNetwork<T>(
+              action,
+              params,
+              cacheKey,
+              persistentKey,
+              true
+            )
+              .catch(() => hit.value)
+              .finally(() => {
+                this.inFlight.delete(cacheKey);
+              });
+            this.inFlight.set(cacheKey, bgPromise);
+          }
+          return hit.value;
+        }
+      }
+
+      // Deduplicação de requisições em andamento
+      const pending = this.inFlight.get(cacheKey);
+      if (pending) {
+        return pending as Promise<T>;
+      }
+    }
+
+    const promise = this.fetchFromNetwork<T>(
+      action,
+      params,
+      cacheKey,
+      persistentKey,
+      useCache,
+      externalSignal
+    ).finally(() => {
+      this.inFlight.delete(cacheKey);
+    });
+
+    if (useCache) {
+      this.inFlight.set(cacheKey, promise);
+    }
+
+    return promise;
   }
 
   async authenticate(): Promise<XtreamAuthResponse> {
@@ -171,52 +278,63 @@ export class XtreamCodesClient {
     return res;
   }
 
-  getLiveCategories(): Promise<XtreamCategory[]> {
-    return this.request<XtreamCategory[]>('get_live_categories');
+  getLiveCategories(signal?: AbortSignal): Promise<XtreamCategory[]> {
+    return this.request<XtreamCategory[]>('get_live_categories', undefined, true, signal);
   }
 
-  getLiveStreams(categoryId?: string): Promise<XtreamLiveStream[]> {
+  getLiveStreams(categoryId?: string, signal?: AbortSignal): Promise<XtreamLiveStream[]> {
     return this.request<XtreamLiveStream[]>(
       'get_live_streams',
-      categoryId ? { category_id: categoryId } : undefined
+      categoryId ? { category_id: categoryId } : undefined,
+      true,
+      signal
     );
   }
 
-  getVodCategories(): Promise<XtreamCategory[]> {
-    return this.request<XtreamCategory[]>('get_vod_categories');
+  getVodCategories(signal?: AbortSignal): Promise<XtreamCategory[]> {
+    return this.request<XtreamCategory[]>('get_vod_categories', undefined, true, signal);
   }
 
-  getVodStreams(categoryId?: string): Promise<XtreamVodStream[]> {
+  getVodStreams(categoryId?: string, signal?: AbortSignal): Promise<XtreamVodStream[]> {
     return this.request<XtreamVodStream[]>(
       'get_vod_streams',
-      categoryId ? { category_id: categoryId } : undefined
+      categoryId ? { category_id: categoryId } : undefined,
+      true,
+      signal
     );
   }
 
-  getVodInfo(vodId: number | string): Promise<XtreamVodInfo> {
-    return this.request<XtreamVodInfo>('get_vod_info', { vod_id: vodId });
+  getVodInfo(vodId: number | string, signal?: AbortSignal): Promise<XtreamVodInfo> {
+    return this.request<XtreamVodInfo>('get_vod_info', { vod_id: vodId }, true, signal);
   }
 
-  getSeriesCategories(): Promise<XtreamCategory[]> {
-    return this.request<XtreamCategory[]>('get_series_categories');
+  getSeriesCategories(signal?: AbortSignal): Promise<XtreamCategory[]> {
+    return this.request<XtreamCategory[]>('get_series_categories', undefined, true, signal);
   }
 
-  getSeries(categoryId?: string): Promise<XtreamSeries[]> {
+  getSeries(categoryId?: string, signal?: AbortSignal): Promise<XtreamSeries[]> {
     return this.request<XtreamSeries[]>(
       'get_series',
-      categoryId ? { category_id: categoryId } : undefined
+      categoryId ? { category_id: categoryId } : undefined,
+      true,
+      signal
     );
   }
 
-  getSeriesInfo(seriesId: number | string): Promise<XtreamSeriesInfo> {
-    return this.request<XtreamSeriesInfo>('get_series_info', { series_id: seriesId });
+  getSeriesInfo(seriesId: number | string, signal?: AbortSignal): Promise<XtreamSeriesInfo> {
+    return this.request<XtreamSeriesInfo>('get_series_info', { series_id: seriesId }, true, signal);
   }
 
-  async getShortEpg(streamId: number | string, limit = 8): Promise<DecodedEpgEntry[]> {
+  async getShortEpg(
+    streamId: number | string,
+    limit = 8,
+    signal?: AbortSignal
+  ): Promise<DecodedEpgEntry[]> {
     const raw = await this.request<{ epg_listings?: XtreamEpgListing[] }>(
       'get_short_epg',
       { stream_id: streamId, limit },
-      true
+      true,
+      signal
     );
 
     const listings = Array.isArray(raw?.epg_listings) ? raw.epg_listings : [];
@@ -269,7 +387,22 @@ export class XtreamCodesClient {
     return `${this.baseUrl}/series/${encodeURIComponent(this.username)}/${encodeURIComponent(this.password)}/${episodeId}.${ext}`;
   }
 
+  abortPendingRequests(): void {
+    this.activeControllers.forEach((ctrl) => {
+      try {
+        ctrl.abort();
+      } catch {
+        // ignora já abortado
+      }
+    });
+    this.activeControllers.clear();
+    this.inFlight.clear();
+  }
+
   clearCache(): void {
     this.cache.clear();
+    if (this.persistentCache) {
+      void this.persistentCache.clear();
+    }
   }
 }

@@ -717,14 +717,12 @@ body.native-player-active .tv-shell {
   box-shadow: 0 14px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
 }
 
-/* Classe padrão de foco para controle remoto (D-Pad) — mantida ANTES do media query mobile */
+/* Classe padrão de foco para controle remoto (D-Pad) — animação 100% GPU (transform/opacity) */
 .tv-focusable {
   position: relative;
   outline: none;
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-              box-shadow 180ms ease,
-              background-color 180ms ease,
-              border-color 180ms ease;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 160ms ease;
 }
 
 .tv-focusable:focus-visible,
@@ -932,6 +930,15 @@ body.native-player-active .tv-shell {
   .tv-focusable.is-focused {
     transform: scale(1.015);
   }
+}
+
+@keyframes skeletonFade {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.85; }
+}
+
+.skeleton-pulse {
+  animation: skeletonFade 1.4s ease-in-out infinite;
 }
 
 @keyframes pulseGlow {

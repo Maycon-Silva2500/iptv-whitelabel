@@ -8,7 +8,7 @@ import {
   XtreamVodInfo,
   XtreamVodStream,
 } from '@iptv/core';
-import { ContentCard } from '@iptv/ui';
+import { ContentCard, useDebouncedValue, VirtualGrid } from '@iptv/ui';
 
 export interface CuratedSectionScreenProps {
   section: 'kids' | 'animes';
@@ -27,8 +27,6 @@ type MediaFilter = 'all' | 'movies' | 'series';
 type CuratedItem =
   | { kind: 'movie'; key: string; movie: XtreamVodStream }
   | { kind: 'series'; key: string; series: XtreamSeries };
-
-const PAGE_SIZE = 24;
 
 const SECTION_PATTERNS: Record<'kids' | 'animes', RegExp> = {
   kids: /\b(kids|infantil|desenho|desenhos|disney|pixar|anima[cç][aã]o|cartoon|nickelodeon|crian[cç]a|crian[cç]as|infanto)\b/i,
@@ -74,7 +72,7 @@ export const CuratedSectionScreen: React.FC<CuratedSectionScreenProps> = ({
 
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
   const [search, setSearch] = useState('');
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const debouncedSearch = useDebouncedValue(search, 180);
 
   const [selectedSeries, setSelectedSeries] = useState<XtreamSeries | null>(null);
   const [seriesInfo, setSeriesInfo] = useState<XtreamSeriesInfo | null>(null);
@@ -87,7 +85,6 @@ export const CuratedSectionScreen: React.FC<CuratedSectionScreenProps> = ({
     setSeriesInfo(null);
     setMediaFilter('all');
     setSearch('');
-    setVisibleCount(PAGE_SIZE);
   }, [section]);
 
   // Navegação Voltar (TV D-Pad / Android Back) fecha detalhes da série antes de sair da seção
@@ -209,7 +206,7 @@ export const CuratedSectionScreen: React.FC<CuratedSectionScreenProps> = ({
   };
 
   const combinedItems = useMemo<CuratedItem[]>(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     const list: CuratedItem[] = [];
 
     if (mediaFilter === 'all' || mediaFilter === 'movies') {
@@ -227,7 +224,7 @@ export const CuratedSectionScreen: React.FC<CuratedSectionScreenProps> = ({
     }
 
     return list;
-  }, [movies, seriesList, mediaFilter, search]);
+  }, [movies, seriesList, mediaFilter, debouncedSearch]);
 
   const sectionLabel = section === 'kids' ? 'Kids & Desenhos' : 'Animes';
 
@@ -437,10 +434,7 @@ export const CuratedSectionScreen: React.FC<CuratedSectionScreenProps> = ({
         <input
           type="search"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           placeholder={section === 'kids' ? 'Buscar desenho ou filme infantil...' : 'Buscar anime...'}
           className="tv-focusable screen-search-input"
         />
@@ -457,10 +451,7 @@ export const CuratedSectionScreen: React.FC<CuratedSectionScreenProps> = ({
             key={tab.id}
             type="button"
             className="tv-focusable"
-            onClick={() => {
-              setMediaFilter(tab.id);
-              setVisibleCount(PAGE_SIZE);
-            }}
+            onClick={() => setMediaFilter(tab.id)}
             style={pillStyle(mediaFilter === tab.id)}
           >
             {tab.label}
@@ -481,47 +472,41 @@ export const CuratedSectionScreen: React.FC<CuratedSectionScreenProps> = ({
         </div>
       )}
 
-      <div className="content-grid-poster">
-        {combinedItems.slice(0, visibleCount).map((entry) =>
-          entry.kind === 'movie' ? (
-            <ContentCard
-              key={entry.key}
-              title={entry.movie.name || 'Filme sem título'}
-              subtitle={
-                entry.movie.rating
-                  ? `★ ${entry.movie.rating}`
-                  : (entry.movie.container_extension || 'FILME').toUpperCase()
-              }
-              badge="FILME"
-              imageUrl={entry.movie.stream_icon || undefined}
-              aspect="poster"
-              isFavorite={favoriteIds.has(`movie:${entry.movie.stream_id}`)}
-              onSelect={() => onPlayMovie(entry.movie)}
-            />
-          ) : (
-            <ContentCard
-              key={entry.key}
-              title={entry.series.name || 'Série sem título'}
-              subtitle={entry.series.rating ? `★ ${entry.series.rating}` : entry.series.genre || 'Série'}
-              badge="SÉRIE"
-              imageUrl={entry.series.cover || undefined}
-              aspect="poster"
-              isFavorite={favoriteIds.has(`series:${entry.series.series_id}`)}
-              onSelect={() => openSeries(entry.series)}
-            />
-          )
-        )}
-      </div>
-
-      {visibleCount < combinedItems.length && (
-        <button
-          type="button"
-          className="tv-focusable"
-          onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-          style={loadMoreStyle}
-        >
-          Carregar mais ({combinedItems.length - visibleCount} restantes)
-        </button>
+      {!loading && combinedItems.length > 0 && (
+        <VirtualGrid
+          items={combinedItems}
+          aspect="poster"
+          minColumnWidth={175}
+          mobileColumns={2}
+          getKey={(entry) => entry.key}
+          renderItem={(entry) =>
+            entry.kind === 'movie' ? (
+              <ContentCard
+                title={entry.movie.name || 'Filme sem título'}
+                subtitle={
+                  entry.movie.rating
+                    ? `★ ${entry.movie.rating}`
+                    : (entry.movie.container_extension || 'FILME').toUpperCase()
+                }
+                badge="FILME"
+                imageUrl={entry.movie.stream_icon || undefined}
+                aspect="poster"
+                isFavorite={favoriteIds.has(`movie:${entry.movie.stream_id}`)}
+                onSelect={() => onPlayMovie(entry.movie)}
+              />
+            ) : (
+              <ContentCard
+                title={entry.series.name || 'Série sem título'}
+                subtitle={entry.series.rating ? `★ ${entry.series.rating}` : entry.series.genre || 'Série'}
+                badge="SÉRIE"
+                imageUrl={entry.series.cover || undefined}
+                aspect="poster"
+                isFavorite={favoriteIds.has(`series:${entry.series.series_id}`)}
+                onSelect={() => openSeries(entry.series)}
+              />
+            )
+          }
+        />
       )}
     </div>
   );
@@ -582,19 +567,6 @@ const playBtnStyle: React.CSSProperties = {
   backgroundColor: 'var(--brand-primary)',
   color: '#07080C',
   fontWeight: 800,
-  fontSize: 'var(--text-sm)',
-  cursor: 'pointer',
-};
-
-const loadMoreStyle: React.CSSProperties = {
-  alignSelf: 'center',
-  padding: '0.75rem 1.6rem',
-  minHeight: '44px',
-  borderRadius: '999px',
-  border: '1px solid var(--brand-border)',
-  backgroundColor: 'var(--brand-surface-elevated)',
-  color: 'var(--brand-primary)',
-  fontWeight: 700,
   fontSize: 'var(--text-sm)',
   cursor: 'pointer',
 };

@@ -5,7 +5,7 @@ import {
   XtreamCodesClient,
   XtreamLiveStream,
 } from '@iptv/core';
-import { ContentCard } from '@iptv/ui';
+import { ContentCard, useDebouncedValue, VirtualGrid } from '@iptv/ui';
 
 interface LiveTvScreenProps {
   client: XtreamCodesClient;
@@ -14,9 +14,9 @@ interface LiveTvScreenProps {
   adultUnlocked: boolean;
   onRequestUnlock: (onUnlocked: () => void) => void;
   onPlayChannel: (channel: XtreamLiveStream, categoryChannels?: XtreamLiveStream[]) => void;
+  onOpenMultiView?: (channels: XtreamLiveStream[]) => void;
 }
 
-const PAGE_SIZE = 24;
 const DRAWER_WINDOW = 60;
 
 function sliceChannelWindow(
@@ -38,27 +38,32 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
   adultUnlocked,
   onRequestUnlock,
   onPlayChannel,
+  onOpenMultiView,
 }) => {
   const [categories, setCategories] = useState<XtreamCategory[]>([]);
   const [selectedCat, setSelectedCat] = useState<string>('ALL');
   const [streams, setStreams] = useState<XtreamLiveStream[]>([]);
   const [search, setSearch] = useState('');
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const debouncedSearch = useDebouncedValue(search, 180);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     setLoading(true);
     setError(null);
-    Promise.all([client.getLiveCategories(), client.getLiveStreams()])
+    Promise.all([
+      client.getLiveCategories(controller.signal),
+      client.getLiveStreams(undefined, controller.signal),
+    ])
       .then(([cats, list]) => {
         if (!active) return;
         setCategories(Array.isArray(cats) ? cats : []);
         setStreams(Array.isArray(list) ? list : []);
       })
       .catch((err: unknown) => {
-        if (!active) return;
+        if (!active || controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Erro ao carregar canais ao vivo.');
       })
       .finally(() => {
@@ -67,6 +72,7 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [client]);
 
@@ -83,7 +89,7 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
   const isLocked = parentalEnabled && !adultUnlocked;
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return streams.filter((item) => {
       const catId = String(item.category_id ?? '');
       if (isLocked) {
@@ -95,9 +101,7 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
       if (q && !(item.name || '').toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [streams, selectedCat, search, isLocked, adultCatIds]);
-
-  const visibleItems = filtered.slice(0, visibleCount);
+  }, [streams, selectedCat, debouncedSearch, isLocked, adultCatIds]);
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -111,16 +115,36 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
           </p>
         </div>
 
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setVisibleCount(PAGE_SIZE);
-          }}
-          placeholder="Buscar canal..."
-          className="tv-focusable screen-search-input"
-        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+          {onOpenMultiView && filtered.length >= 2 && (
+            <button
+              type="button"
+              className="tv-focusable"
+              onClick={() => onOpenMultiView(filtered.slice(0, 60))}
+              style={{
+                padding: '0.55rem 1.05rem',
+                minHeight: '44px',
+                borderRadius: '999px',
+                border: '1px solid var(--brand-primary)',
+                backgroundColor: 'rgba(229, 184, 105, 0.14)',
+                color: 'var(--brand-primary)',
+                fontWeight: 800,
+                fontSize: 'var(--text-xs)',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              ⊞ Modo Multi-Tela
+            </button>
+          )}
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar canal..."
+            className="tv-focusable screen-search-input"
+          />
+        </div>
       </header>
 
       {/* Categorias */}
@@ -128,10 +152,7 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
         <button
           type="button"
           className="tv-focusable"
-          onClick={() => {
-            setSelectedCat('ALL');
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onClick={() => setSelectedCat('ALL')}
           style={pillStyle(selectedCat === 'ALL')}
         >
           Todos
@@ -146,14 +167,10 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
               className="tv-focusable"
               onClick={() => {
                 if (isLocked && isAdultCat) {
-                  onRequestUnlock(() => {
-                    setSelectedCat(catId);
-                    setVisibleCount(PAGE_SIZE);
-                  });
+                  onRequestUnlock(() => setSelectedCat(catId));
                   return;
                 }
                 setSelectedCat(catId);
-                setVisibleCount(PAGE_SIZE);
               }}
               style={pillStyle(selectedCat === catId)}
             >
@@ -173,30 +190,25 @@ export const LiveTvScreen: React.FC<LiveTvScreenProps> = ({
         </div>
       )}
 
-      <div className="content-grid-landscape">
-        {visibleItems.map((ch) => (
-          <ContentCard
-            key={ch.stream_id}
-            title={ch.name || 'Canal sem nome'}
-            subtitle={ch.num != null ? `Canal #${ch.num}` : 'TV ao Vivo'}
-            badge="AO VIVO"
-            imageUrl={ch.stream_icon || undefined}
-            aspect="landscape"
-            isFavorite={favoriteIds.has(`live:${ch.stream_id}`)}
-            onSelect={() => onPlayChannel(ch, sliceChannelWindow(filtered, ch.stream_id))}
-          />
-        ))}
-      </div>
-
-      {visibleCount < filtered.length && (
-        <button
-          type="button"
-          className="tv-focusable"
-          onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-          style={loadMoreStyle}
-        >
-          Carregar mais canais ({filtered.length - visibleCount} restantes)
-        </button>
+      {!loading && filtered.length > 0 && (
+        <VirtualGrid
+          items={filtered}
+          aspect="landscape"
+          minColumnWidth={230}
+          mobileColumns={2}
+          getKey={(ch) => ch.stream_id}
+          renderItem={(ch) => (
+            <ContentCard
+              title={ch.name || 'Canal sem nome'}
+              subtitle={ch.num != null ? `Canal #${ch.num}` : 'TV ao Vivo'}
+              badge="AO VIVO"
+              imageUrl={ch.stream_icon || undefined}
+              aspect="landscape"
+              isFavorite={favoriteIds.has(`live:${ch.stream_id}`)}
+              onSelect={() => onPlayChannel(ch, sliceChannelWindow(filtered, ch.stream_id))}
+            />
+          )}
+        />
       )}
     </div>
   );
@@ -220,17 +232,4 @@ const emptyCardStyle: React.CSSProperties = {
   padding: '1.35rem',
   color: 'var(--brand-text-secondary)',
   fontSize: 'var(--text-sm)',
-};
-
-const loadMoreStyle: React.CSSProperties = {
-  alignSelf: 'center',
-  padding: '0.75rem 1.6rem',
-  minHeight: '44px',
-  borderRadius: '999px',
-  border: '1px solid var(--brand-border)',
-  backgroundColor: 'var(--brand-surface-elevated)',
-  color: 'var(--brand-primary)',
-  fontWeight: 700,
-  fontSize: 'var(--text-sm)',
-  cursor: 'pointer',
 };

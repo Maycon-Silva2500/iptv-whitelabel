@@ -4,12 +4,24 @@ export type PlayerStatus =
   | 'playing'
   | 'paused'
   | 'buffering'
+  | 'reconnecting'
   | 'ended'
   | 'error';
 
 export type RuntimePlatform = 'android-tv' | 'tizen' | 'webos' | 'web';
 
 export type VideoAspectMode = 'contain' | 'cover' | 'fill';
+export type StreamHealthLevel = 'good' | 'fair' | 'poor';
+
+export interface StreamHealthInfo {
+  level: StreamHealthLevel;
+  width: number;
+  height: number;
+  fps: number;
+  bitrateKbps: number;
+  bufferAheadSec: number;
+  droppedFrames: number;
+}
 
 export interface PlayerMediaSource {
   url: string;
@@ -42,6 +54,8 @@ export interface PlayerSnapshot {
   currentTime: number;
   duration: number;
   bufferedPercent: number;
+  bufferAheadSec: number;
+  reconnectAttempt: number;
   volume: number;
   muted: boolean;
   isLive: boolean;
@@ -50,6 +64,7 @@ export interface PlayerSnapshot {
   audioTracks: TrackOption[];
   subtitleTracks: TrackOption[];
   qualityLevels: QualityOption[];
+  health: StreamHealthInfo;
   errorMessage: string | null;
 }
 
@@ -88,6 +103,8 @@ export function createInitialSnapshot(
     currentTime: 0,
     duration: 0,
     bufferedPercent: 0,
+    bufferAheadSec: 0,
+    reconnectAttempt: 0,
     volume: 1,
     muted: false,
     isLive: false,
@@ -96,8 +113,35 @@ export function createInitialSnapshot(
     audioTracks: [],
     subtitleTracks: [],
     qualityLevels: [],
+    health: {
+      level: 'good',
+      width: 0,
+      height: 0,
+      fps: 0,
+      bitrateKbps: 0,
+      bufferAheadSec: 0,
+      droppedFrames: 0,
+    },
     errorMessage: null,
   };
+}
+
+export function evaluateStreamHealth(
+  status: PlayerStatus,
+  bufferAheadSec: number,
+  reconnectAttempt: number
+): StreamHealthLevel {
+  if (status === 'error' || status === 'reconnecting' || reconnectAttempt > 0) return 'poor';
+  if (status === 'buffering' || (status === 'playing' && bufferAheadSec > 0 && bufferAheadSec < 2.5)) {
+    return 'fair';
+  }
+  return 'good';
+}
+
+export function computeReconnectDelayMs(attempt: number): number {
+  const schedule = [1000, 2000, 4000, 8000, 15000];
+  const idx = Math.max(0, Math.min(schedule.length - 1, attempt - 1));
+  return schedule[idx];
 }
 
 export function detectRuntimePlatform(): RuntimePlatform {

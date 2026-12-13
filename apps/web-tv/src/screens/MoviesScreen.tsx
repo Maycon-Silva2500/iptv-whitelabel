@@ -6,7 +6,7 @@ import {
   XtreamVodInfo,
   XtreamVodStream,
 } from '@iptv/core';
-import { ContentCard } from '@iptv/ui';
+import { ContentCard, useDebouncedValue, VirtualGrid } from '@iptv/ui';
 
 interface MoviesScreenProps {
   client: XtreamCodesClient;
@@ -26,8 +26,6 @@ function firstBackdrop(value: string[] | string | undefined): string | undefined
   return undefined;
 }
 
-const PAGE_SIZE = 24;
-
 export const MoviesScreen: React.FC<MoviesScreenProps> = ({
   client,
   favoriteIds,
@@ -44,7 +42,7 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
   const [selectedCat, setSelectedCat] = useState<string>('ALL');
   const [movies, setMovies] = useState<XtreamVodStream[]>([]);
   const [search, setSearch] = useState('');
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const debouncedSearch = useDebouncedValue(search, 180);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,17 +51,21 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
   const [loadingInfo, setLoadingInfo] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     setLoading(true);
     setError(null);
-    Promise.all([client.getVodCategories(), client.getVodStreams()])
+    Promise.all([
+      client.getVodCategories(controller.signal),
+      client.getVodStreams(undefined, controller.signal),
+    ])
       .then(([cats, list]) => {
         if (!active) return;
         setCategories(Array.isArray(cats) ? cats : []);
         setMovies(Array.isArray(list) ? list : []);
       })
       .catch((err: unknown) => {
-        if (!active) return;
+        if (!active || controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Erro ao carregar filmes.');
       })
       .finally(() => {
@@ -71,6 +73,7 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [client]);
 
@@ -118,7 +121,7 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
   const isLocked = parentalEnabled && !adultUnlocked;
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return movies.filter((m) => {
       const catId = String(m.category_id ?? '');
       if (isLocked) {
@@ -130,7 +133,7 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
       if (q && !(m.name || '').toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [movies, selectedCat, search, isLocked, adultCatIds]);
+  }, [movies, selectedCat, debouncedSearch, isLocked, adultCatIds]);
 
   if (selectedMovie) {
     const fav = favoriteIds.has(`movie:${selectedMovie.stream_id}`);
@@ -322,10 +325,7 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
         <input
           type="search"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           placeholder="Buscar filme..."
           className="tv-focusable screen-search-input"
         />
@@ -335,10 +335,7 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
         <button
           type="button"
           className="tv-focusable"
-          onClick={() => {
-            setSelectedCat('ALL');
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onClick={() => setSelectedCat('ALL')}
           style={pillStyle(selectedCat === 'ALL')}
         >
           Todos
@@ -353,14 +350,10 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
               className="tv-focusable"
               onClick={() => {
                 if (isLocked && isAdultCat) {
-                  onRequestUnlock(() => {
-                    setSelectedCat(catId);
-                    setVisibleCount(PAGE_SIZE);
-                  });
+                  onRequestUnlock(() => setSelectedCat(catId));
                   return;
                 }
                 setSelectedCat(catId);
-                setVisibleCount(PAGE_SIZE);
               }}
               style={pillStyle(selectedCat === catId)}
             >
@@ -374,30 +367,25 @@ export const MoviesScreen: React.FC<MoviesScreenProps> = ({
       {loading && <div style={{ color: 'var(--brand-text-secondary)' }}>Carregando catálogo de filmes...</div>}
       {error && <div style={{ color: '#FCA5A5' }}>{error}</div>}
 
-      <div className="content-grid-poster">
-        {filtered.slice(0, visibleCount).map((m) => (
-          <ContentCard
-            key={m.stream_id}
-            title={m.name || 'Filme sem título'}
-            subtitle={m.rating ? `★ ${m.rating}` : (m.container_extension || 'VOD').toUpperCase()}
-            imageUrl={m.stream_icon || undefined}
-            aspect="poster"
-            isFavorite={favoriteIds.has(`movie:${m.stream_id}`)}
-            progressPercent={getResumeProgress(`movie:${m.stream_id}`)}
-            onSelect={() => openDetails(m)}
-          />
-        ))}
-      </div>
-
-      {visibleCount < filtered.length && (
-        <button
-          type="button"
-          className="tv-focusable"
-          onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-          style={loadMoreStyle}
-        >
-          Carregar mais filmes ({filtered.length - visibleCount} restantes)
-        </button>
+      {!loading && filtered.length > 0 && (
+        <VirtualGrid
+          items={filtered}
+          aspect="poster"
+          minColumnWidth={175}
+          mobileColumns={2}
+          getKey={(m) => m.stream_id}
+          renderItem={(m) => (
+            <ContentCard
+              title={m.name || 'Filme sem título'}
+              subtitle={m.rating ? `★ ${m.rating}` : (m.container_extension || 'VOD').toUpperCase()}
+              imageUrl={m.stream_icon || undefined}
+              aspect="poster"
+              isFavorite={favoriteIds.has(`movie:${m.stream_id}`)}
+              progressPercent={getResumeProgress(`movie:${m.stream_id}`)}
+              onSelect={() => openDetails(m)}
+            />
+          )}
+        />
       )}
     </div>
   );
@@ -456,19 +444,6 @@ const playBtnStyle: React.CSSProperties = {
   backgroundColor: 'var(--brand-primary)',
   color: '#07080C',
   fontWeight: 800,
-  fontSize: 'var(--text-sm)',
-  cursor: 'pointer',
-};
-
-const loadMoreStyle: React.CSSProperties = {
-  alignSelf: 'center',
-  padding: '0.75rem 1.6rem',
-  minHeight: '44px',
-  borderRadius: '999px',
-  border: '1px solid var(--brand-border)',
-  backgroundColor: 'var(--brand-surface-elevated)',
-  color: 'var(--brand-primary)',
-  fontWeight: 700,
   fontSize: 'var(--text-sm)',
   cursor: 'pointer',
 };
